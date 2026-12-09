@@ -49,7 +49,7 @@ export type HandleInput<R> = {
   viewKey: string;
   columns: readonly Column<R>[];
   selectable: boolean;
-  /** The leading detail toggle column is on (`renderDetail`). */
+  /** Whether the leading detail toggle column is shown. */
   expandable?: boolean;
   elements: ReadonlyMap<RowId, HTMLTableRowElement>;
   virtual: { enabled: boolean; offsets: Offsets; jumpTo: (top: number) => void };
