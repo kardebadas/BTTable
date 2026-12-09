@@ -123,6 +123,7 @@ type RowProps<R> = RowCallbacks<R> &
     /** Rows above the body counted by `aria-rowindex`: 1 with the header row, 0 without. */
     headerRows: number;
     selectable: boolean;
+    expandable: boolean;
     selected: boolean;
     onToggleRow?: (id: RowId) => void;
     selectRowLabel?: string;
@@ -143,7 +144,7 @@ function DataRow<R>(props: RowProps<R> & { detailId: string }) {
   const attributes = props.rowProps?.(entry.row, entry.index) ?? {};
   return (
     <tr {...attributes} ref={rowRef} className={rowClasses(props, attributes.className)} aria-rowindex={position + headerRows + 1}>
-      {props.renderDetail && (
+      {props.expandable && (
         <ExpandCell id={entry.id} expanded={props.expanded} onToggle={props.onToggleExpand} label={props.expandLabel} detailId={props.detailId} />
       )}
       {selectable && <SelectCell id={entry.id} selected={select.selected} onToggle={select.onToggleRow} label={select.selectRowLabel} />}
@@ -162,7 +163,7 @@ function DataRow<R>(props: RowProps<R> & { detailId: string }) {
 function Row<R>(props: RowProps<R>) {
   const { entry, renderDetail } = props;
   const detailId = detailRowId(props.detailIdPrefix ?? '', entry.id);
-  const colSpan = props.columns.length + leadingCount({ selectable: props.selectable, expandable: true });
+  const colSpan = props.columns.length + leadingCount(props);
   return (
     <>
       <DataRow {...props} detailId={detailId} />
@@ -201,6 +202,8 @@ export type TableBodyProps<R> = RowCallbacks<R> & {
   lifecycle?: RowLifecycle<R>;
   /** Detail rows: a leading toggle column and, under each expanded row, its detail row. */
   expansion?: RowExpansion<R>;
+  /** Whether the leading detail toggle column is shown. Default: present with expansion. */
+  expandable?: boolean;
 };
 
 /** The detail props of one row, each one compared by the row memo. */
@@ -263,8 +266,8 @@ function Spacer({ height, colSpan }: { height: number; colSpan: number }) {
  * `skeletonRows` placeholder rows instead of the empty message.
  */
 export function TableBody<R>(props: TableBodyProps<R>) {
-  const { entries, columns, selectable, loading, emptyMessage, range, selection, headerRows = 1, className, skeletonRows = 0, expansion, ...callbacks } = props;
-  const colSpan = columns.length + leadingCount({ selectable, expandable: expansion !== undefined });
+  const { entries, columns, selectable, loading, emptyMessage, range, selection, headerRows = 1, className, skeletonRows = 0, expansion, expandable = expansion !== undefined, ...callbacks } = props;
+  const colSpan = columns.length + leadingCount({ selectable, expandable });
   if (entries.length === 0) {
     return <EmptyBody loading={loading} colSpan={colSpan} skeletonRows={skeletonRows} emptyMessage={emptyMessage} className={className} />;
   }
@@ -280,6 +283,7 @@ export function TableBody<R>(props: TableBodyProps<R>) {
           position={start + offset}
           headerRows={headerRows}
           selectable={selectable}
+          expandable={expandable}
           selected={selection?.isSelected(entry.id) ?? false}
           onToggleRow={selection?.toggleRow}
           selectRowLabel={selection?.label}

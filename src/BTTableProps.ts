@@ -53,6 +53,8 @@ export type BTTableCommonProps<R> = RowCallbacks<R> &
    * controlled `selectedIds`. Turning it off clears the selection (reported once).
    */
   selectable?: boolean;
+  /** Shows the detail toggle column when `renderDetail` is set. Default true; hidden toggles keep expanded details. */
+  expandToggle?: boolean;
   selectedIds?: readonly RowId[];
   defaultSelectedIds?: readonly RowId[];
   /**
