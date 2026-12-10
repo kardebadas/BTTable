@@ -1,7 +1,7 @@
 import type { ErrorInfo, ReactNode } from 'react';
 import type { ControlProps } from './components/Controls';
 import type { RowCallbacks } from './components/TableBody';
-import type { Column, FetchAllRows, FetchRows, Query } from './core/types';
+import type { Column, FetchAllRows, FetchRows, HeaderGroup, Query } from './core/types';
 import type { VirtualizeMode } from './core/virtual';
 import type { RowId, RowSource } from './hooks/rowModel';
 import type { ClientTableState } from './hooks/useClientTable';
@@ -22,6 +22,8 @@ export type BTTableCommonProps<R> = RowCallbacks<R> &
   ViewStateProps & {
   /** Should be stable (memoized): a new array re-derives and re-renders every row on every parent render. */
   columns: readonly Column<R>[];
+  /** Non-empty groups add one band row above the leaf headers, following shown column order. */
+  headerGroups?: readonly HeaderGroup[];
   /**
    * Default: `row.id ?? row.ID ?? row.INDEX ?? row.N_ID`, else the map key (rows given as
    * a map), else the index; `index` is the array index or the map position. Selection needs

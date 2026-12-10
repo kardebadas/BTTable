@@ -3,6 +3,9 @@ import type { ComponentType, FocusEvent, FormEvent, MouseEvent, ReactNode } from
 /** One choice of a `select` or `multiselect` filter. */
 export type Option = { value: string; label: ReactNode };
 
+/** One header band over its consecutive runs of shown column keys. First group wins overlapping keys. */
+export type HeaderGroup = { key: string; header: ReactNode; columns: readonly string[]; className?: string };
+
 /** Text filter operators; the default is `contains`. */
 export type TextOp = 'contains' | 'equals' | 'startsWith' | 'endsWith';
 

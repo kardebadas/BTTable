@@ -63,6 +63,10 @@
   box-shadow: none;
 }
 
+.btt-th--group {
+  text-align: center;
+}
+
 .btt-th--select,
 .btt-cell--select {
   padding-inline: 0;
