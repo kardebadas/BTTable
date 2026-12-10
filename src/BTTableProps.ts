@@ -1,7 +1,7 @@
 import type { ErrorInfo, ReactNode } from 'react';
 import type { ControlProps } from './components/Controls';
 import type { RowCallbacks } from './components/TableBody';
-import type { Column, FetchAllRows, FetchRows, Query } from './core/types';
+import type { Column, FetchAllRows, FetchRows, FooterCell, HeaderGroup, Query } from './core/types';
 import type { VirtualizeMode } from './core/virtual';
 import type { RowId, RowSource } from './hooks/rowModel';
 import type { ClientTableState } from './hooks/useClientTable';
@@ -22,6 +22,13 @@ export type BTTableCommonProps<R> = RowCallbacks<R> &
   ViewStateProps & {
   /** Should be stable (memoized): a new array re-derives and re-renders every row on every parent render. */
   columns: readonly Column<R>[];
+  /**
+   * Non-empty groups add one band row above the leaf headers, following shown column order.
+   * Band content should be a static label. A band whose run changes (split, merged or
+   * reordered against another run of the same group) may remount, so stateful content
+   * inside a band is not preserved.
+   */
+  headerGroups?: readonly HeaderGroup[];
   /**
    * Default: `row.id ?? row.ID ?? row.INDEX ?? row.N_ID`, else the map key (rows given as
    * a map), else the index; `index` is the array index or the map position. Selection needs
@@ -53,6 +60,8 @@ export type BTTableCommonProps<R> = RowCallbacks<R> &
    * controlled `selectedIds`. Turning it off clears the selection (reported once).
    */
   selectable?: boolean;
+  /** Shows the detail toggle column when `renderDetail` is set. Default true; hidden toggles keep expanded details. */
+  expandToggle?: boolean;
   selectedIds?: readonly RowId[];
   defaultSelectedIds?: readonly RowId[];
   /**
@@ -88,6 +97,14 @@ export type BTTableCommonProps<R> = RowCallbacks<R> &
   theadClassName?: string;
   /** Extra class on the `<tbody>`. */
   tbodyClassName?: string;
+  /**
+   * Non-empty cells add one static footer row (`<tfoot>`) after the body, in every state
+   * (empty, loading, error). The table passes no row data: compute totals yourself. Cells
+   * are keyed by position, so stateful content such as a form keeps its state.
+   */
+  footer?: readonly FooterCell[];
+  /** Extra class on the `<tfoot>`. */
+  tfootClassName?: string;
   onError?: (error: Error, info: ErrorInfo) => void;
   labels?: Partial<BTTableLabels>;
 };

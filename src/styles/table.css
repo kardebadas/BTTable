@@ -59,8 +59,13 @@
   box-shadow: inset -1px 0 rgb(255 255 255 / 0.12);
 }
 
-.btt-th:last-child {
+:where(.btt-thead:not(.btt-thead--grouped)) .btt-th:last-child,
+:where(.btt-thead--grouped) .btt-th--last {
   box-shadow: none;
+}
+
+.btt-th--group {
+  text-align: center;
 }
 
 .btt-th--select,
@@ -295,4 +300,11 @@ td.btt-error {
 
 .btt-table[aria-busy='true'] tbody {
   opacity: 0.6;
+}
+
+/* Static footer row (`footer` prop): totals or a form under the body, set apart by a strong top line. */
+:where(.btt-footer-cell, .btt-footer-lead) {
+  font-weight: 600;
+  background-color: var(--btt-surface);
+  border-top: 2px solid var(--btt-border-strong);
 }

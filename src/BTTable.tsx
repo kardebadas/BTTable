@@ -3,9 +3,11 @@ import { cx } from './components/classNames';
 import { ColGroup, leadingCount, tableMinWidth, toCssSize } from './components/ColGroup';
 import { FooterControls, hasTopControls, type TableControls, TopControls } from './components/Controls';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { TableFooter } from './components/TableFooter';
 import { type RowExpansion, TableBody } from './components/TableBody';
 import { TableHead } from './components/TableHead';
 import { buildExportData } from './core/export';
+import { hasBands } from './core/headerGroups';
 import { getCounter } from './core/pagination';
 import type { FetchRows, Query, SortState } from './core/types';
 import { ownRowId } from './core/values';
@@ -92,7 +94,7 @@ function useTableVirtualization<R>(props: ViewProps<R>) {
 type ScrollParts<R> = ReturnType<typeof useTableVirtualization<R>> & { lifecycle: RowLifecycle<R> };
 
 /** The `ref` handle of the table, over the scroll area, the rows on screen and the controls. */
-function useScrollHandle<R>(props: ViewProps<R>, { scrollRef, enabled, virtual, maxHeight, lifecycle }: ScrollParts<R>): void {
+function useScrollHandle<R>(props: ViewProps<R>, { scrollRef, enabled, virtual, maxHeight, lifecycle }: ScrollParts<R>, expandable: boolean): void {
   const { controls } = props;
   const noop = () => {};
   useTableHandle(props.handleRef, {
@@ -102,7 +104,7 @@ function useScrollHandle<R>(props: ViewProps<R>, { scrollRef, enabled, virtual, 
     viewKey: props.viewKey,
     columns: props.columns,
     selectable: Boolean(props.selectable),
-    expandable: Boolean(props.renderDetail),
+    expandable,
     elements: lifecycle.elements,
     virtual: { enabled, offsets: virtual.offsets, jumpTo: virtual.jumpTo },
     page: controls?.page ?? 1,
@@ -138,11 +140,11 @@ function skeletonCount(pageSize: number | undefined): number {
 }
 
 /** The body shown when rendering the rows fails. */
-function bodyFallback<R>({ columns, selectable = false, renderDetail, labels, tbodyClassName }: ViewProps<R>) {
+function bodyFallback<R>({ columns, selectable = false, labels, tbodyClassName }: ViewProps<R>, expandable: boolean) {
   return (
     <tbody className={tbodyClassName}>
       <tr>
-        <td className="btt-error" role="alert" colSpan={columns.length + leadingCount({ selectable, expandable: Boolean(renderDetail) })}>
+        <td className="btt-error" role="alert" colSpan={columns.length + leadingCount({ selectable, expandable })}>
           {labels.error}
         </td>
       </tr>
@@ -150,16 +152,22 @@ function bodyFallback<R>({ columns, selectable = false, renderDetail, labels, tb
   );
 }
 
+/** Header rows contributing to the table and body ARIA row indices. */
+function headerRowCount<R>({ showTableHeader, headerGroups, columns }: ViewProps<R>): number {
+  if (showTableHeader === false) return 0;
+  return hasBands(columns, headerGroups) ? 2 : 1;
+}
+
 /** The `<thead>` and `<tbody>` props of `TableScroll`. */
-function tableParts<R>(props: ViewProps<R>, range: ReturnType<typeof useVirtualRows>['range'], idPrefix: string) {
-  const { columns, entries, selectable = false, loading = false, emptyMessage = 'No records found', showTableHeader = true } = props;
+function tableParts<R>(props: ViewProps<R>, range: ReturnType<typeof useVirtualRows>['range'], idPrefix: string, expandable: boolean) {
+  const { columns, entries, selectable = false, loading = false, emptyMessage = 'No records found' } = props;
   const { selectAll, rowSelection } = selectionControls(props);
   const expansion = expansionControls(props, idPrefix);
-  const headerRows = showTableHeader ? 1 : 0;
-  const head = { columns, sort: props.sort, onSort: props.onSort, selectable, selectAll, className: props.theadClassName, expandLabel: expansion?.label };
+  const headerRows = headerRowCount(props);
+  const head = { columns, headerGroups: props.headerGroups, sort: props.sort, onSort: props.onSort, selectable, selectAll, className: props.theadClassName, expandLabel: expandable ? expansion?.label : undefined };
   const skeletonRows = skeletonCount(props.controls?.pageSize);
-  const body = { entries, columns, selectable, loading, emptyMessage, range, selection: rowSelection, headerRows, skeletonRows, expansion };
-  return { head, body, headerRows, expandable: expansion !== undefined };
+  const body = { entries, columns, selectable, loading, emptyMessage, range, selection: rowSelection, headerRows, skeletonRows, expansion, expandable };
+  return { head, body, headerRows };
 }
 
 /** The scroll container and the table: fixed layout, sticky header (unless hidden), rows virtualized when on. */
@@ -168,8 +176,10 @@ function TableScroll<R>(props: ViewProps<R>) {
   const scroll = useTableVirtualization(props);
   const { scrollRef, enabled, maxHeight } = scroll;
   const lifecycle = useRowLifecycle(props);
-  useScrollHandle(props, { ...scroll, lifecycle });
-  const { head, body, headerRows, expandable } = tableParts(props, scroll.virtual.range, useId());
+  const expandable = Boolean(props.renderDetail) && props.expandToggle !== false;
+  useScrollHandle(props, { ...scroll, lifecycle }, expandable);
+  const { head, body, headerRows } = tableParts(props, scroll.virtual.range, useId(), expandable);
+  const footerRows = props.footer?.length ? 1 : 0;
   // Collapsed borders: no border-spacing between rows, so rows sit exactly at their measured offsets.
   const tableStyle = { tableLayout: 'fixed', borderCollapse: 'collapse', width: '100%', minWidth: tableMinWidth(columns, selectable, expandable) } as const;
   // A stable gutter keeps the vertical scrollbar from taking width from the columns when it appears.
@@ -177,13 +187,14 @@ function TableScroll<R>(props: ViewProps<R>) {
   const scrollStyle = { overflow: 'auto', scrollbarGutter: 'stable', maxHeight: toCssSize(maxHeight), overflowAnchor: enabled ? 'none' : undefined } as const;
   return (
     <div className="btt-scroll" style={scrollStyle} ref={scrollRef}>
-      <table className={cx('btt-table', props.tableClassName)} style={tableStyle} aria-busy={loading} aria-rowcount={entries.length + headerRows}>
+      <table className={cx('btt-table', props.tableClassName)} style={tableStyle} aria-busy={loading} aria-rowcount={entries.length + headerRows + footerRows}>
         {props.caption !== undefined && <caption className="btt-caption">{props.caption}</caption>}
-        <ColGroup columns={columns} selectable={selectable} expandable={expandable} />
+        <ColGroup columns={columns} selectable={selectable} expandable={expandable} headerGroups={props.headerGroups} />
         {showTableHeader && <TableHead {...head} />}
-        <ErrorBoundary fallback={bodyFallback(props)} onError={props.onError} resetKey={entries}>
+        <ErrorBoundary fallback={bodyFallback(props, expandable)} onError={props.onError} resetKey={entries}>
           <TableBody {...body} className={props.tbodyClassName} rowClassName={props.rowClassName} rowProps={props.rowProps} rowTone={props.rowTone} lifecycle={lifecycle} />
         </ErrorBoundary>
+        <TableFooter cells={props.footer} leading={leadingCount({ selectable, expandable })} rowIndex={entries.length + headerRows + 1} className={props.tfootClassName} />
       </table>
     </div>
   );

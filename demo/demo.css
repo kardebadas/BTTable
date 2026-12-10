@@ -260,3 +260,8 @@ body {
 .demo-col-highlight {
   border-inline: 3px solid #e0a000;
 }
+
+/* Right-aligned footer total in the Gallery footer card. */
+.demo-right {
+  text-align: right;
+}
