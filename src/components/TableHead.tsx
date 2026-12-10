@@ -2,7 +2,6 @@ import { type ChangeEvent, type CSSProperties, useRef } from 'react';
 import { headerText } from '../core/export';
 import { headerRuns } from '../core/headerGroups';
 import type { Column, HeaderGroup, SortState } from '../core/types';
-import { useBandKeys } from '../hooks/useBandKeys';
 import { useBrowserLayoutEffect } from '../hooks/useBrowserLayoutEffect';
 import { alignClass, cx } from './classNames';
 
@@ -115,7 +114,6 @@ export function TableHead<R>(props: TableHeadProps<R>) {
   const lastKey = grouped ? columns.at(-1)?.key : undefined;
   const rowSpan = grouped ? 2 : undefined;
   const runs = headerRuns(columns, headerGroups);
-  const bandKeys = useBandKeys(runs, columns);
   const ungrouped = new Set(runs.flatMap((run) => run.kind === 'leaf' ? [run.column.key] : []));
   return (
     <thead className={cx('btt-thead', className, grouped && 'btt-thead--grouped')} style={STICKY}>
@@ -124,7 +122,7 @@ export function TableHead<R>(props: TableHeadProps<R>) {
         {runs.map((run, index) => run.kind === 'leaf' ? (
           <HeaderCell key={`leaf-${run.column.key}`} column={run.column} sort={sort} onSort={onSort} rowSpan={rowSpan} last={run.column.key === lastKey} />
         ) : (
-          <th key={bandKeys.get(run)} scope="colgroup" colSpan={run.span} className={cx('btt-th', 'btt-th--group', run.group.className, index === runs.length - 1 && 'btt-th--last')}>
+          <th key={JSON.stringify(['band', run.group.key, run.occurrence])} scope="colgroup" colSpan={run.span} className={cx('btt-th', 'btt-th--group', run.group.className, index === runs.length - 1 && 'btt-th--last')}>
             {run.group.header}
           </th>
         ))}

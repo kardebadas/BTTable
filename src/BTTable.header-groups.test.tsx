@@ -54,18 +54,6 @@ it.each([
     groups: [{ key: 'g', columns: ['a', 'b', 'c'] }], drafts: ['draft'], want: ['draft'],
   },
   {
-    name: 'the first split run is hidden', before: ['a', 'x', 'c'], after: ['x', 'c'],
-    groups: [{ key: 'g', columns: ['a', 'c'] }], drafts: ['a draft', 'c draft'], want: ['c draft'],
-  },
-  {
-    name: 'an earlier overlapping group takes the first split run', before: ['a', 'x', 'c'], after: ['a', 'x', 'c'],
-    groups: [{ key: 'g', columns: ['a', 'c'] }], drafts: ['a draft', 'c draft'], want: ['c draft'], takeFirst: true,
-  },
-  {
-    name: 'split runs reorder from a,x,c to c,x,a', before: ['a', 'x', 'c'], after: ['c', 'x', 'a'],
-    groups: [{ key: 'g', columns: ['a', 'c'] }], drafts: ['a draft', 'c draft'], want: ['c draft', 'a draft'],
-  },
-  {
     name: 'groups reorder from A,B to B,A', before: ['a', 'b'], after: ['b', 'a'],
     groups: [{ key: 'A', columns: ['a'] }, { key: 'B', columns: ['b'] }], drafts: ['A draft', 'B draft'], want: ['B draft', 'A draft'],
   },
@@ -84,9 +72,8 @@ it.each([
     fireEvent.change(input, { target: { value: scenario.drafts[index] } });
     expect(input).toHaveValue(scenario.drafts[index]);
   });
-  const nextGroups = 'takeFirst' in scenario ? [{ key: 'earlier', header: 'Earlier', columns: ['a'] }, ...groups] : groups;
 
-  view.rerender(<BTTable columns={shown(scenario.after)} rows={ROWS} headerGroups={nextGroups} pagination={false} />);
+  view.rerender(<BTTable columns={shown(scenario.after)} rows={ROWS} headerGroups={groups} pagination={false} />);
 
   const updated = screen.getAllByRole('textbox', { name: / draft$/ });
   expect(updated).toHaveLength(scenario.want.length);

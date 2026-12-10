@@ -22,7 +22,12 @@ export type BTTableCommonProps<R> = RowCallbacks<R> &
   ViewStateProps & {
   /** Should be stable (memoized): a new array re-derives and re-renders every row on every parent render. */
   columns: readonly Column<R>[];
-  /** Non-empty groups add one band row above the leaf headers, following shown column order. */
+  /**
+   * Non-empty groups add one band row above the leaf headers, following shown column order.
+   * Band content should be a static label. A band whose run changes (split, merged or
+   * reordered against another run of the same group) may remount, so stateful content
+   * inside a band is not preserved.
+   */
   headerGroups?: readonly HeaderGroup[];
   /**
    * Default: `row.id ?? row.ID ?? row.INDEX ?? row.N_ID`, else the map key (rows given as
