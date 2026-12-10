@@ -44,6 +44,55 @@ function colgroupColumns(container: HTMLElement) {
   return Array.from(container.querySelectorAll('colgroup'), (group) => Array.from(group.children, (col) => col.className));
 }
 
+it.each([
+  {
+    name: 'a contiguous band loses its first member', before: ['a', 'b', 'c'], after: ['b', 'c'],
+    groups: [{ key: 'g', columns: ['a', 'b'] }], drafts: ['draft'], want: ['draft'],
+  },
+  {
+    name: 'contiguous members reorder from a,b,c to b,a,c', before: ['a', 'b', 'c'], after: ['b', 'a', 'c'],
+    groups: [{ key: 'g', columns: ['a', 'b', 'c'] }], drafts: ['draft'], want: ['draft'],
+  },
+  {
+    name: 'the first split run is hidden', before: ['a', 'x', 'c'], after: ['x', 'c'],
+    groups: [{ key: 'g', columns: ['a', 'c'] }], drafts: ['a draft', 'c draft'], want: ['c draft'],
+  },
+  {
+    name: 'an earlier overlapping group takes the first split run', before: ['a', 'x', 'c'], after: ['a', 'x', 'c'],
+    groups: [{ key: 'g', columns: ['a', 'c'] }], drafts: ['a draft', 'c draft'], want: ['c draft'], takeFirst: true,
+  },
+  {
+    name: 'split runs reorder from a,x,c to c,x,a', before: ['a', 'x', 'c'], after: ['c', 'x', 'a'],
+    groups: [{ key: 'g', columns: ['a', 'c'] }], drafts: ['a draft', 'c draft'], want: ['c draft', 'a draft'],
+  },
+  {
+    name: 'groups reorder from A,B to B,A', before: ['a', 'b'], after: ['b', 'a'],
+    groups: [{ key: 'A', columns: ['a'] }, { key: 'B', columns: ['b'] }], drafts: ['A draft', 'B draft'], want: ['B draft', 'A draft'],
+  },
+  {
+    name: 'an unrelated preceding column is hidden', before: ['x', 'a', 'b'], after: ['a', 'b'],
+    groups: [{ key: 'g', columns: ['a', 'b'] }], drafts: ['draft'], want: ['draft'],
+  },
+])('keeps uncontrolled band drafts with their members when $name', (scenario) => {
+  const columns = [...RUN_COLUMNS, { key: 'x', header: 'X' }];
+  const shown = (keys: string[]) => keys.map((key) => columns.find((column) => column.key === key)!);
+  const groups = scenario.groups.map((group) => ({ ...group, header: <input aria-label={`${group.key} draft`} /> }));
+  const view = setup({ columns: shown(scenario.before), headerGroups: groups });
+  const inputs = screen.getAllByRole('textbox', { name: / draft$/ });
+  expect(inputs).toHaveLength(scenario.drafts.length);
+  inputs.forEach((input, index) => {
+    fireEvent.change(input, { target: { value: scenario.drafts[index] } });
+    expect(input).toHaveValue(scenario.drafts[index]);
+  });
+  const nextGroups = 'takeFirst' in scenario ? [{ key: 'earlier', header: 'Earlier', columns: ['a'] }, ...groups] : groups;
+
+  view.rerender(<BTTable columns={shown(scenario.after)} rows={ROWS} headerGroups={nextGroups} pagination={false} />);
+
+  const updated = screen.getAllByRole('textbox', { name: / draft$/ });
+  expect(updated).toHaveLength(scenario.want.length);
+  scenario.want.forEach((draft, index) => expect.soft(updated[index]).toHaveValue(draft));
+});
+
 it('keeps stateful band content with its group when columns are reordered', () => {
   const groups = [
     { key: 'a', header: <BandCounter name="A" />, columns: ['name'] },
