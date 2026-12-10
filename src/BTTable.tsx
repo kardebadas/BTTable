@@ -150,13 +150,19 @@ function bodyFallback<R>({ columns, selectable = false, labels, tbodyClassName }
   );
 }
 
+/** Header rows contributing to the table and body ARIA row indices. */
+function headerRowCount<R>({ showTableHeader, headerGroups }: ViewProps<R>): number {
+  if (showTableHeader === false) return 0;
+  return headerGroups?.length ? 2 : 1;
+}
+
 /** The `<thead>` and `<tbody>` props of `TableScroll`. */
 function tableParts<R>(props: ViewProps<R>, range: ReturnType<typeof useVirtualRows>['range'], idPrefix: string, expandable: boolean) {
-  const { columns, entries, selectable = false, loading = false, emptyMessage = 'No records found', showTableHeader = true } = props;
+  const { columns, entries, selectable = false, loading = false, emptyMessage = 'No records found' } = props;
   const { selectAll, rowSelection } = selectionControls(props);
   const expansion = expansionControls(props, idPrefix);
-  const headerRows = showTableHeader ? 1 : 0;
-  const head = { columns, sort: props.sort, onSort: props.onSort, selectable, selectAll, className: props.theadClassName, expandLabel: expandable ? expansion?.label : undefined };
+  const headerRows = headerRowCount(props);
+  const head = { columns, headerGroups: props.headerGroups, sort: props.sort, onSort: props.onSort, selectable, selectAll, className: props.theadClassName, expandLabel: expandable ? expansion?.label : undefined };
   const skeletonRows = skeletonCount(props.controls?.pageSize);
   const body = { entries, columns, selectable, loading, emptyMessage, range, selection: rowSelection, headerRows, skeletonRows, expansion, expandable };
   return { head, body, headerRows };
@@ -180,7 +186,7 @@ function TableScroll<R>(props: ViewProps<R>) {
     <div className="btt-scroll" style={scrollStyle} ref={scrollRef}>
       <table className={cx('btt-table', props.tableClassName)} style={tableStyle} aria-busy={loading} aria-rowcount={entries.length + headerRows}>
         {props.caption !== undefined && <caption className="btt-caption">{props.caption}</caption>}
-        <ColGroup columns={columns} selectable={selectable} expandable={expandable} />
+        <ColGroup columns={columns} selectable={selectable} expandable={expandable} headerGroups={props.headerGroups} />
         {showTableHeader && <TableHead {...head} />}
         <ErrorBoundary fallback={bodyFallback(props, expandable)} onError={props.onError} resetKey={entries}>
           <TableBody {...body} className={props.tbodyClassName} rowClassName={props.rowClassName} rowProps={props.rowProps} rowTone={props.rowTone} lifecycle={lifecycle} />

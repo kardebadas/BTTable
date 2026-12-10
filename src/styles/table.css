@@ -59,8 +59,13 @@
   box-shadow: inset -1px 0 rgb(255 255 255 / 0.12);
 }
 
-.btt-th:last-child {
+:where(.btt-thead:not(.btt-thead--grouped)) .btt-th:last-child,
+:where(.btt-thead--grouped) .btt-th--last {
   box-shadow: none;
+}
+
+.btt-th--group {
+  text-align: center;
 }
 
 .btt-th--select,

@@ -15,6 +15,7 @@ export type {
   FilterState,
   FilterType,
   FilterValue,
+  HeaderGroup,
   NumberOp,
   Option,
   Query,
