@@ -18,6 +18,7 @@ mounted.
 - [Minimal table](#minimal-table)
 - [Quick start](#quick-start)
 - [Columns](#columns)
+- [Header groups and footer](#header-groups-and-footer)
 - [Rows and ids](#rows-and-ids)
 - [Table props](#table-props)
 - [Filters](#filters)
@@ -204,6 +205,55 @@ function StatusCell({ row, label }: CellContext<Person> & { label?: string }) {
 const columns: Column<Person>[] = [{ key: 'status', header: 'Status', cell: StatusCell, cellProps: { label: 'Status' } }];
 ```
 
+## Header groups and footer
+
+### Header groups
+
+`headerGroups` adds one band row above the column headers. Each group names its member
+columns by key; the band spans each consecutive run of those columns in shown order, so a
+group whose columns are not adjacent gets one band per run. Columns in no group keep a
+two-row-tall header cell. The first group wins a key listed twice.
+
+```tsx
+const groups: HeaderGroup[] = [
+  { key: 'person', header: 'Person', columns: ['id', 'name'] },
+  { key: 'billing', header: 'Billing', columns: ['status', 'amount', 'created'] },
+];
+
+<BTTable columns={columns} rows={rows} headerGroups={groups} />;
+```
+
+Bands are `<th scope="colgroup">` cells, each over its own `<colgroup>`, and they add one to
+`aria-rowcount`. Widths still come only from `columns`. Band content should be a static label:
+a band whose run splits, merges or moves may remount, so state inside it is not kept.
+
+### Footer
+
+`footer` adds one static row under the body, in a `<tfoot>`. `colSpan` merges a cell across
+columns; leading selection and toggle columns get empty cells of their own, so spans count
+data columns only. The table passes no row data: compute totals yourself, which also works in
+server mode. The row shows in every state (empty, loading, after a render error), is never
+virtualized, and keeps the state of what it holds (cells are keyed by position), so it can
+hold a form.
+
+```tsx
+const total = rows.reduce((sum, row) => sum + row.amount, 0);
+const footer: FooterCell[] = [
+  { content: 'Total', colSpan: 3 },
+  { content: formatMoney(total), className: 'num' },
+  { content: '' },
+];
+
+<BTTable columns={columns} rows={rows} footer={footer} tfootClassName="totals" />;
+```
+
+Footer cells use the `btt-cell btt-footer-cell` classes (lead cells `btt-footer-lead`) with
+zero-specificity styles, so your `className` wins.
+
+Not supported yet: merged cells inside the body (`rowSpan`/`colSpan` across data rows) and
+group heading rows between data rows. Both break when rows are sorted, filtered, paged or
+virtualized.
+
 ## Rows and ids
 
 - `rows: readonly R[] | Record<string, R>` — client mode data: an array, or an object map
@@ -349,6 +399,7 @@ manual mode they export the current page only, unless `fetchAllRows` is given (s
 | `expandedIds` | – | Controlled expanded rows (array of row ids; several can be open at once). |
 | `defaultExpandedIds` | – | Initially expanded rows when uncontrolled. |
 | `onExpandedChange` | – | `(ids) => void` after every change. |
+| `expandToggle` | `true` | `false` hides the toggle column; open rows through `expandedIds` (or `defaultExpandedIds`). |
 
 ### Layout and state
 
@@ -366,6 +417,9 @@ manual mode they export the current page only, unless `fetchAllRows` is given (s
 | `tableClassName` | – | Extra class on the `<table>` (after `btt-table`). |
 | `theadClassName` | – | Extra class on the `<thead>` (after `btt-thead`). |
 | `tbodyClassName` | – | Extra class on the `<tbody>`. |
+| `headerGroups` | – | Band row above the leaf headers: `{ key, header, columns, className? }[]`. See [Header groups and footer](#header-groups-and-footer). |
+| `footer` | – | Static footer row: `{ content, colSpan?, className? }[]`. See [Header groups and footer](#header-groups-and-footer). |
+| `tfootClassName` | – | Extra class on the `<tfoot>` (after `btt-tfoot`). |
 | `labels` | English | Partial override of every UI string; see [Labels](#labels-i18n). |
 | `locale` | runtime locale | Locale of the counter and page-count numbers (e.g. `'en-US'`). Pass a fixed one when server rendering; see [Server-side rendering](#server-side-rendering). |
 | `onError` | – | `(error, info) => void` when a render error is caught by the table's error boundary, or when `fetchAllRows` fails (`info.componentStack` is then empty). |
@@ -699,6 +753,16 @@ Use `expandedIds` + `onExpandedChange` to control which rows are open, or
 an id whose row disappears from `rows` is dropped (not when `rows` becomes empty); in server
 and manual mode ids on other pages are kept, so a row is open again when its page comes back.
 Removing `renderDetail` closes every row (reported once through `onExpandedChange`).
+
+`expandToggle={false}` drops the toggle column (its `<col>`, header and body cells) while
+keeping detail rows: the page decides which rows are open through `expandedIds`, for example
+from a row condition or an edit form. Detail rows then span the remaining columns.
+
+```tsx
+const [open, setOpen] = useState<RowId[]>(() => rows.filter(isFlagged).map((row) => row.id));
+
+<BTTable columns={columns} rows={rows} renderDetail={renderDetail} expandToggle={false} expandedIds={open} onExpandedChange={setOpen} />;
+```
 In server and manual mode rows need real ids (an `id`/`ID`/`INDEX`/`N_ID` field or
 `getRowId`), as for selection: with index ids, an open row would open the same position on the
 next page. Rows without ids get a development warning.
@@ -991,7 +1055,7 @@ error tints (without them, no tint).
 Besides `BTTable` and its types (`BTTableProps`, `BTTableClientProps`, `BTTableServerProps`,
 `BTTableCommonProps`, `SelectionBarContext`, `Column`, `CellContext`, `FilterSpec`,
 `FilterState`, `FilterValue`, `FilterType`, `FilterRowsInput`, `QueryState`, `Option`, `TextOp`, `NumberOp`, `DateOp`, `SortState`, `Query`,
-`FetchResult`, `FetchRows`, `FetchAllRows`, `ExportQuery`, `ExportData`, `DetailContext`, `RowId`, `RowSource`, `CellHandler`, `RowAttributes`, `ClientTableState`,
+`FetchResult`, `FetchRows`, `FetchAllRows`, `ExportQuery`, `ExportData`, `DetailContext`, `HeaderGroup`, `FooterCell`, `RowId`, `RowSource`, `CellHandler`, `RowAttributes`, `ClientTableState`,
 `BTTableHandle`, `RowAlign`, `RowTone`, `RowMount`, `RowUnmount`,
 `BTTableLabels`, `VirtualizeMode`), the package exports `DEFAULT_LABELS` and the helpers it
 uses itself:

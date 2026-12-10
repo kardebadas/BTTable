@@ -5,8 +5,9 @@ import { REMOTE } from './remote';
 import { ROW_FEATURES } from './rowFeatures';
 import { SCALE } from './scale';
 import { STATE } from './state';
+import { STRUCTURE } from './structure';
 
-const GROUPS: CardGroup[] = [BASICS, FILTERS, ROW_FEATURES, STATE, REMOTE, SCALE];
+const GROUPS: CardGroup[] = [BASICS, FILTERS, ROW_FEATURES, STRUCTURE, STATE, REMOTE, SCALE];
 
 function Contents() {
   return (
