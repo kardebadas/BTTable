@@ -52,7 +52,7 @@ function RunColGroups<R>({ columns, headerGroups }: { columns: readonly Column<R
     const span = run.kind === 'band' ? run.span : 1;
     const members = columns.slice(offset, offset + span);
     offset += span;
-    const key = run.kind === 'leaf' ? `leaf-${run.column.key}` : JSON.stringify(['band', run.group.key, run.firstColumnKey]);
+    const key = run.kind === 'leaf' ? `leaf-${run.column.key}` : JSON.stringify(['band', run.group.key, run.occurrence]);
     return <colgroup key={key}><ColumnWidths columns={members} /></colgroup>;
   });
 }

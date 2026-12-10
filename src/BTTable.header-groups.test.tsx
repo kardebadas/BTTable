@@ -64,6 +64,49 @@ it('keeps an uncontrolled band input value when an unrelated preceding column is
   expect(screen.getByRole('textbox', { name: 'Band draft' })).toHaveValue('draft');
 });
 
+it.each([
+  { transition: 'its first member is hidden', columns: RUN_COLUMNS.slice(1, 3) },
+  { transition: 'its members are reordered', columns: [RUN_COLUMNS[1], RUN_COLUMNS[0], RUN_COLUMNS[2]] },
+])('keeps an uncontrolled band input and colgroup identity when $transition', ({ columns }) => {
+  const groups = [{ key: 'g', header: <input aria-label="Band draft" />, columns: ['a', 'b'] }];
+  const view = setup({ columns: RUN_COLUMNS.slice(0, 3), headerGroups: groups });
+  const input = screen.getByRole('textbox', { name: 'Band draft' });
+  const band = input.closest('th');
+  const colgroup = view.container.querySelector('.col-b')?.closest('colgroup');
+  expect(colgroup).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: 'draft' } });
+  expect(input).toHaveValue('draft');
+
+  view.rerender(<BTTable columns={columns} rows={ROWS} headerGroups={groups} pagination={false} />);
+
+  const updatedInput = screen.getByRole('textbox', { name: 'Band draft' });
+  expect.soft(updatedInput).toHaveValue('draft');
+  expect.soft(updatedInput).toBe(input);
+  expect.soft(updatedInput.closest('th')).toBe(band);
+  expect.soft(view.container.querySelector('.col-b')?.closest('colgroup')).toBe(colgroup);
+});
+
+it('keeps a band counter and colgroup identity when an earlier overlapping group takes its first member', () => {
+  const columns = RUN_COLUMNS.slice(0, 3);
+  const groups = [{ key: 'g', header: <BandCounter name="G" />, columns: ['a', 'b'] }];
+  const view = setup({ columns, headerGroups: groups });
+  const counter = screen.getByRole('button', { name: 'G:0' });
+  const band = counter.closest('th');
+  const colgroup = view.container.querySelector('.col-b')?.closest('colgroup');
+  expect(colgroup).toBeInTheDocument();
+  fireEvent.click(counter);
+  expect(counter).toHaveTextContent('G:1');
+
+  const overlapping = [{ key: 'earlier', header: 'Earlier', columns: ['a'] }, ...groups];
+  view.rerender(<BTTable columns={columns} rows={ROWS} headerGroups={overlapping} pagination={false} />);
+
+  const updatedCounter = screen.getByRole('button', { name: /^G:/ });
+  expect.soft(updatedCounter).toHaveTextContent('G:1');
+  expect.soft(updatedCounter).toBe(counter);
+  expect.soft(updatedCounter.closest('th')).toBe(band);
+  expect.soft(view.container.querySelector('.col-b')?.closest('colgroup')).toBe(colgroup);
+});
+
 it('renders two indexed header rows, a band, and only grouped leaves in row two', () => {
   const { container } = setup({ theadClassName: 'custom-head' });
   const rows = container.querySelectorAll('thead tr');

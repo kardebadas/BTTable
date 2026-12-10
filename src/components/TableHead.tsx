@@ -122,7 +122,7 @@ export function TableHead<R>(props: TableHeadProps<R>) {
         {runs.map((run, index) => run.kind === 'leaf' ? (
           <HeaderCell key={`leaf-${run.column.key}`} column={run.column} sort={sort} onSort={onSort} rowSpan={rowSpan} last={run.column.key === lastKey} />
         ) : (
-          <th key={JSON.stringify(['band', run.group.key, run.firstColumnKey])} scope="colgroup" colSpan={run.span} className={cx('btt-th', 'btt-th--group', run.group.className, index === runs.length - 1 && 'btt-th--last')}>
+          <th key={JSON.stringify(['band', run.group.key, run.occurrence])} scope="colgroup" colSpan={run.span} className={cx('btt-th', 'btt-th--group', run.group.className, index === runs.length - 1 && 'btt-th--last')}>
             {run.group.header}
           </th>
         ))}
