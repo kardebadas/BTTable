@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BTTable } from './BTTable';
 import type { BTTableClientProps } from './BTTableProps';
@@ -13,6 +14,17 @@ const COLUMNS: readonly Column<Row>[] = [
   { key: 'score', header: <em>Score</em>, headerText: 'Points', align: 'right', headerClassName: 'points', width: 80 },
 ];
 const GROUPS: readonly HeaderGroup[] = [{ key: 'profile', header: <strong>Profile</strong>, columns: ['name', 'score'], className: 'profile' }];
+const RUN_COLUMNS: readonly Column<Row>[] = [
+  { key: 'a', header: 'A', width: 70, colClassName: 'col-a' },
+  { key: 'b', header: 'B', width: '15%', colClassName: 'col-b' },
+  { key: 'c', header: 'C', colClassName: 'col-c' },
+  { key: 'd', header: 'D', width: 90, colClassName: 'col-d' },
+  { key: 'e', header: 'E', width: '8rem', colClassName: 'col-e' },
+];
+const RUN_GROUPS: readonly HeaderGroup[] = [
+  { key: 'left', header: 'Left', columns: ['a', 'b'] },
+  { key: 'right', header: 'Right', columns: ['c', 'd'] },
+];
 
 afterEach(() => {
   cleanup();
@@ -22,6 +34,35 @@ afterEach(() => {
 function setup(props: Partial<BTTableClientProps<Row>> = {}) {
   return render(<BTTable columns={COLUMNS} rows={ROWS} headerGroups={GROUPS} pagination={false} {...props} />);
 }
+
+function BandCounter({ name }: { name: string }) {
+  const [count, setCount] = useState(0);
+  return <button onClick={() => setCount(count + 1)}>{name}:{count}</button>;
+}
+
+function colgroupColumns(container: HTMLElement) {
+  return Array.from(container.querySelectorAll('colgroup'), (group) => Array.from(group.children, (col) => col.className));
+}
+
+it('keeps stateful band content with its group when columns are reordered', () => {
+  const groups = [
+    { key: 'a', header: <BandCounter name="A" />, columns: ['name'] },
+    { key: 'b', header: <BandCounter name="B" />, columns: ['score'] },
+  ];
+  const view = setup({ columns: COLUMNS.slice(1), headerGroups: groups });
+  fireEvent.click(screen.getByRole('button', { name: 'A:0' }));
+  view.rerender(<BTTable columns={[COLUMNS[2], COLUMNS[1]]} rows={ROWS} headerGroups={groups} />);
+  const bands = view.container.querySelectorAll('.btt-th--group');
+  expect(Array.from(bands, (band) => band.textContent)).toEqual(['B:0', 'A:1']);
+});
+
+it('keeps an uncontrolled band input value when an unrelated preceding column is hidden', () => {
+  const groups = [{ key: 'profile', header: <input aria-label="Band draft" />, columns: ['name', 'score'] }];
+  const view = setup({ headerGroups: groups });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Band draft' }), { target: { value: 'draft' } });
+  view.rerender(<BTTable columns={COLUMNS.slice(1)} rows={ROWS} headerGroups={groups} />);
+  expect(screen.getByRole('textbox', { name: 'Band draft' })).toHaveValue('draft');
+});
 
 it('renders two indexed header rows, a band, and only grouped leaves in row two', () => {
   const { container } = setup({ theadClassName: 'custom-head' });
@@ -52,6 +93,28 @@ it('spans ungrouped and both leading headers over two rows', () => {
   for (const box of screen.getAllByRole('checkbox', { name: 'Select row' })) expect(box).toBeChecked();
 });
 
+it('marks only the trailing ungrouped header as the last displayed column', () => {
+  const { container } = setup({ columns: [COLUMNS[1], COLUMNS[2], COLUMNS[0]] });
+  const trailing = screen.getByRole('columnheader', { name: 'Id' });
+  expect(trailing).toHaveClass('btt-th--last');
+  expect(trailing).toHaveAttribute('rowspan', '2');
+  expect(container.querySelector('thead')).toHaveClass('btt-thead--grouped');
+  expect(container.querySelectorAll('.btt-th--last')).toHaveLength(1);
+  expect(container.querySelectorAll('thead tr')[1].lastElementChild).toBe(screen.getByRole('columnheader', { name: 'Score' }));
+  expect(screen.getByRole('columnheader', { name: 'Score' })).not.toHaveClass('btt-th--last');
+  expect(screen.getByRole('columnheader', { name: 'Profile' })).not.toHaveClass('btt-th--last');
+});
+
+it('marks the trailing grouped leaf and its band as the last displayed column', () => {
+  const { container } = setup();
+  expect(screen.getByRole('columnheader', { name: 'Score' })).toHaveClass('btt-th--last');
+  expect(screen.getByRole('columnheader', { name: 'Profile' })).toHaveClass('btt-th--last');
+  expect(container.querySelector('thead')).toHaveClass('btt-thead--grouped');
+  expect(container.querySelectorAll('.btt-th--last')).toHaveLength(2);
+  expect(screen.getByRole('columnheader', { name: 'Id' })).not.toHaveClass('btt-th--last');
+  expect(screen.getByRole('columnheader', { name: 'Name' })).not.toHaveClass('btt-th--last');
+});
+
 it('keeps hidden expansion toggles hidden with grouped headers', () => {
   const { container } = setup({ selectable: true, renderDetail: () => 'Detail', expandToggle: false, expandedIds: [1] });
   expect(container.querySelector('.btt-th--expand')).toBeNull();
@@ -61,12 +124,53 @@ it('keeps hidden expansion toggles hidden with grouped headers', () => {
 
 it('updates band spans from shown columns and keeps widths in colgroup', () => {
   const view = setup();
-  const colgroup = view.container.querySelector('colgroup')?.innerHTML;
+  const widths = Array.from(view.container.querySelectorAll('col'), (col) => col.style.width);
   view.rerender(<BTTable columns={COLUMNS} rows={ROWS} />);
-  expect(view.container.querySelector('colgroup')?.innerHTML).toBe(colgroup);
+  expect(Array.from(view.container.querySelectorAll('col'), (col) => col.style.width)).toEqual(widths);
   view.rerender(<BTTable columns={COLUMNS.slice(0, 2)} rows={ROWS} headerGroups={GROUPS} />);
   expect(screen.getByRole('columnheader', { name: 'Profile' })).toHaveAttribute('colspan', '1');
   expect(screen.queryByRole('button', { name: 'Points' })).toBeNull();
+});
+
+it('separates selectable leading columns, band runs, and ungrouped leaves into colgroups', () => {
+  const { container } = setup({ columns: RUN_COLUMNS, headerGroups: RUN_GROUPS, selectable: true });
+  expect(colgroupColumns(container)).toEqual([['btt-col-select'], ['col-a', 'col-b'], ['col-c', 'col-d'], ['col-e']]);
+  expect(Array.from(container.querySelectorAll('col'), (col) => col.style.width)).toEqual(['40px', '70px', '15%', '', '90px', '8rem']);
+  const groups = container.querySelectorAll('colgroup');
+  expect(groups[1].children).toHaveLength(Number(screen.getByRole('columnheader', { name: 'Left' }).getAttribute('colspan')));
+  expect(groups[2].children).toHaveLength(Number(screen.getByRole('columnheader', { name: 'Right' }).getAttribute('colspan')));
+  expect(screen.getByRole('columnheader', { name: 'Left' })).toHaveAttribute('scope', 'colgroup');
+  expect(screen.getByRole('columnheader', { name: 'Right' })).toHaveAttribute('scope', 'colgroup');
+});
+
+it('keeps colgroup sizes aligned with split band spans after hiding and reordering columns', () => {
+  const view = setup({ columns: RUN_COLUMNS, headerGroups: RUN_GROUPS });
+  const columns = [RUN_COLUMNS[3], RUN_COLUMNS[0], RUN_COLUMNS[4], RUN_COLUMNS[1]];
+  view.rerender(<BTTable columns={columns} rows={ROWS} headerGroups={RUN_GROUPS} />);
+  expect(colgroupColumns(view.container)).toEqual([['col-d'], ['col-a'], ['col-e'], ['col-b']]);
+  expect(screen.getAllByRole('columnheader', { name: 'Left' })).toHaveLength(2);
+  const headers = view.container.querySelectorAll('thead tr:first-child th');
+  const groups = view.container.querySelectorAll('colgroup');
+  expect(groups).toHaveLength(headers.length);
+  for (const [index, header] of Array.from(headers).entries()) {
+    expect(groups[index].children).toHaveLength(Number(header.getAttribute('colspan') ?? 1));
+  }
+});
+
+it('keeps both leading columns in a separate colgroup and omits hidden toggles', () => {
+  const view = setup({ selectable: true, renderDetail: () => 'Detail' });
+  expect(colgroupColumns(view.container)).toEqual([['btt-col-expand', 'btt-col-select'], [''], ['', '']]);
+  view.rerender(<BTTable columns={COLUMNS} rows={ROWS} headerGroups={GROUPS} selectable renderDetail={() => 'Detail'} expandToggle={false} />);
+  expect(colgroupColumns(view.container)).toEqual([['btt-col-select'], [''], ['', '']]);
+});
+
+it('keeps plain colgroup markup byte-identical with omitted or empty groups', () => {
+  const view = setup({ headerGroups: undefined, selectable: true, renderDetail: () => 'Detail' });
+  const before = view.container.querySelector('colgroup')?.outerHTML;
+  expect(before).toBe('<colgroup><col class="btt-col-expand" style="width: 40px;"><col class="btt-col-select" style="width: 40px;"><col><col style="width: 120px;"><col style="width: 80px;"></colgroup>');
+  view.rerender(<BTTable columns={COLUMNS} rows={ROWS} headerGroups={[]} selectable renderDetail={() => 'Detail'} />);
+  expect(view.container.querySelectorAll('colgroup')).toHaveLength(1);
+  expect(view.container.querySelector('colgroup')?.outerHTML).toBe(before);
 });
 
 it('renders separate bands for non-consecutive members in column order', () => {

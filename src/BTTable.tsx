@@ -186,7 +186,7 @@ function TableScroll<R>(props: ViewProps<R>) {
     <div className="btt-scroll" style={scrollStyle} ref={scrollRef}>
       <table className={cx('btt-table', props.tableClassName)} style={tableStyle} aria-busy={loading} aria-rowcount={entries.length + headerRows}>
         {props.caption !== undefined && <caption className="btt-caption">{props.caption}</caption>}
-        <ColGroup columns={columns} selectable={selectable} expandable={expandable} />
+        <ColGroup columns={columns} selectable={selectable} expandable={expandable} headerGroups={props.headerGroups} />
         {showTableHeader && <TableHead {...head} />}
         <ErrorBoundary fallback={bodyFallback(props, expandable)} onError={props.onError} resetKey={entries}>
           <TableBody {...body} className={props.tbodyClassName} rowClassName={props.rowClassName} rowProps={props.rowProps} rowTone={props.rowTone} lifecycle={lifecycle} />

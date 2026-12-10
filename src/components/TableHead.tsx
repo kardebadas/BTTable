@@ -24,15 +24,15 @@ function SortCaret() {
   );
 }
 
-type HeaderCellProps<R> = { column: Column<R>; sort: SortState; onSort: (key: string) => void; rowSpan?: number };
+type HeaderCellProps<R> = { column: Column<R>; sort: SortState; onSort: (key: string) => void; rowSpan?: number; last?: boolean };
 
 /** Accessible name for a node header (`headerText`, else the key); a string header names itself. */
 function ariaLabel<R>(column: Column<R>): string | undefined {
   return typeof column.header === 'string' ? undefined : headerText(column);
 }
 
-function HeaderCell<R>({ column, sort, onSort, rowSpan }: HeaderCellProps<R>) {
-  const className = cx('btt-th', alignClass(column.align), column.headerClassName);
+function HeaderCell<R>({ column, sort, onSort, rowSpan, last }: HeaderCellProps<R>) {
+  const className = cx('btt-th', alignClass(column.align), column.headerClassName, last && 'btt-th--last');
   if (column.sortable === false) {
     return (
       <th scope="col" className={className} aria-label={ariaLabel(column)} rowSpan={rowSpan}>
@@ -111,17 +111,18 @@ function LeadingHeaders({ expandLabel, selectable, selectAll, rowSpan }: Pick<Ta
 export function TableHead<R>(props: TableHeadProps<R>) {
   const { columns, headerGroups = [], sort, onSort, className } = props;
   const grouped = headerGroups.length > 0;
+  const lastKey = grouped ? columns.at(-1)?.key : undefined;
   const rowSpan = grouped ? 2 : undefined;
   const runs = headerRuns(columns, headerGroups);
   const ungrouped = new Set(runs.flatMap((run) => run.kind === 'leaf' ? [run.column.key] : []));
   return (
-    <thead className={cx('btt-thead', className)} style={STICKY}>
+    <thead className={cx('btt-thead', className, grouped && 'btt-thead--grouped')} style={STICKY}>
       <tr aria-rowindex={1}>
         <LeadingHeaders {...props} rowSpan={rowSpan} />
         {runs.map((run, index) => run.kind === 'leaf' ? (
-          <HeaderCell key={`leaf-${run.column.key}`} column={run.column} sort={sort} onSort={onSort} rowSpan={rowSpan} />
+          <HeaderCell key={`leaf-${run.column.key}`} column={run.column} sort={sort} onSort={onSort} rowSpan={rowSpan} last={run.column.key === lastKey} />
         ) : (
-          <th key={`band-${index}`} scope="colgroup" colSpan={run.span} className={cx('btt-th', 'btt-th--group', run.group.className)}>
+          <th key={JSON.stringify(['band', run.group.key, run.firstColumnKey])} scope="colgroup" colSpan={run.span} className={cx('btt-th', 'btt-th--group', run.group.className, index === runs.length - 1 && 'btt-th--last')}>
             {run.group.header}
           </th>
         ))}
@@ -129,7 +130,7 @@ export function TableHead<R>(props: TableHeadProps<R>) {
       {grouped && (
         <tr aria-rowindex={2}>
           {columns.filter((column) => !ungrouped.has(column.key)).map((column) => (
-            <HeaderCell key={column.key} column={column} sort={sort} onSort={onSort} />
+            <HeaderCell key={column.key} column={column} sort={sort} onSort={onSort} last={column.key === lastKey} />
           ))}
         </tr>
       )}

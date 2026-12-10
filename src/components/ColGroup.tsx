@@ -1,4 +1,5 @@
-import type { Column } from '../core/types';
+import { headerRuns } from '../core/headerGroups';
+import type { Column, HeaderGroup } from '../core/types';
 
 const DEFAULT_MIN_WIDTH = 60;
 
@@ -34,7 +35,27 @@ export function tableMinWidth<R>(columns: readonly Column<R>[], selectable: bool
 }
 
 /** Props of `ColGroup`. */
-export type ColGroupProps<R> = LeadingColumns & { columns: readonly Column<R>[] };
+export type ColGroupProps<R> = LeadingColumns & { columns: readonly Column<R>[]; headerGroups?: readonly HeaderGroup[] };
+
+/** Widths and classes shared by plain and grouped column layouts. */
+function ColumnWidths<R>({ columns }: { columns: readonly Column<R>[] }) {
+  return columns.map((column) => {
+    const width = toCssSize(column.width);
+    return <col key={column.key} className={column.colClassName} style={width === undefined ? undefined : { width }} />;
+  });
+}
+
+/** Structural column groups follow the same displayed runs as the band headers. */
+function RunColGroups<R>({ columns, headerGroups }: { columns: readonly Column<R>[]; headerGroups: readonly HeaderGroup[] }) {
+  let offset = 0;
+  return headerRuns(columns, headerGroups).map((run) => {
+    const span = run.kind === 'band' ? run.span : 1;
+    const members = columns.slice(offset, offset + span);
+    offset += span;
+    const key = run.kind === 'leaf' ? `leaf-${run.column.key}` : JSON.stringify(['band', run.group.key, run.firstColumnKey]);
+    return <colgroup key={key}><ColumnWidths columns={members} /></colgroup>;
+  });
+}
 
 /**
  * The `<colgroup>` that fixes every column width: a pure function of the columns, so the
@@ -42,15 +63,18 @@ export type ColGroupProps<R> = LeadingColumns & { columns: readonly Column<R>[] 
  * and an equal share of the remaining space under `table-layout: fixed`. The detail toggle
  * and selection columns come first, at fixed widths.
  */
-export function ColGroup<R>({ columns, selectable, expandable = false }: ColGroupProps<R>) {
-  return (
-    <colgroup>
+export function ColGroup<R>({ columns, selectable, expandable = false, headerGroups = [] }: ColGroupProps<R>) {
+  const leading = (
+    <>
       {expandable && <col className="btt-col-expand" style={{ width: EXPAND_COLUMN_WIDTH }} />}
       {selectable && <col className="btt-col-select" style={{ width: SELECT_COLUMN_WIDTH }} />}
-      {columns.map((column) => {
-        const width = toCssSize(column.width);
-        return <col key={column.key} className={column.colClassName} style={width === undefined ? undefined : { width }} />;
-      })}
-    </colgroup>
+    </>
+  );
+  if (headerGroups.length === 0) return <colgroup>{leading}<ColumnWidths columns={columns} /></colgroup>;
+  return (
+    <>
+      {leadingCount({ selectable, expandable }) > 0 && <colgroup>{leading}</colgroup>}
+      <RunColGroups columns={columns} headerGroups={headerGroups} />
+    </>
   );
 }

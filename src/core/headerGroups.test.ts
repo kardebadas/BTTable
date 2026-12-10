@@ -22,23 +22,23 @@ it('returns leaves in shown column order without groups', () => {
 it('collapses a maximal consecutive run into one band between leaves', () => {
   expect(headerRuns(COLUMNS, [PROFILE])).toEqual([
     { kind: 'leaf', column: COLUMNS[0] },
-    { kind: 'band', group: PROFILE, span: 2 },
+    { kind: 'band', group: PROFILE, span: 2, firstColumnKey: 'name' },
     { kind: 'leaf', column: COLUMNS[3] },
   ]);
 });
 
 it('counts only shown members, merging runs when an intervening column is hidden', () => {
   const group: HeaderGroup = { key: 'ends', header: 'Ends', columns: ['id', 'score', 'hidden'] };
-  expect(headerRuns([COLUMNS[0], COLUMNS[2]], [group])).toEqual([{ kind: 'band', group, span: 2 }]);
-  expect(headerRuns([COLUMNS[2]], [group])).toEqual([{ kind: 'band', group, span: 1 }]);
+  expect(headerRuns([COLUMNS[0], COLUMNS[2]], [group])).toEqual([{ kind: 'band', group, span: 2, firstColumnKey: 'id' }]);
+  expect(headerRuns([COLUMNS[2]], [group])).toEqual([{ kind: 'band', group, span: 1, firstColumnKey: 'score' }]);
 });
 
 it('splits the same group around an ungrouped column', () => {
   const group: HeaderGroup = { key: 'ends', header: 'Ends', columns: ['id', 'score'] };
   expect(headerRuns(COLUMNS, [group])).toEqual([
-    { kind: 'band', group, span: 1 },
+    { kind: 'band', group, span: 1, firstColumnKey: 'id' },
     { kind: 'leaf', column: COLUMNS[1] },
-    { kind: 'band', group, span: 1 },
+    { kind: 'band', group, span: 1, firstColumnKey: 'score' },
     { kind: 'leaf', column: COLUMNS[3] },
   ]);
 });
@@ -47,10 +47,10 @@ it('splits runs at another group and gives overlapping keys to the first group',
   const first: HeaderGroup = { key: 'first', header: 'First', columns: ['id', 'score'] };
   const second: HeaderGroup = { key: 'second', header: 'Second', columns: ['id', 'name', 'total'] };
   expect(headerRuns(COLUMNS, [first, second])).toEqual([
-    { kind: 'band', group: first, span: 1 },
-    { kind: 'band', group: second, span: 1 },
-    { kind: 'band', group: first, span: 1 },
-    { kind: 'band', group: second, span: 1 },
+    { kind: 'band', group: first, span: 1, firstColumnKey: 'id' },
+    { kind: 'band', group: second, span: 1, firstColumnKey: 'name' },
+    { kind: 'band', group: first, span: 1, firstColumnKey: 'score' },
+    { kind: 'band', group: second, span: 1, firstColumnKey: 'total' },
   ]);
 });
 
@@ -69,7 +69,7 @@ it('does not count duplicate member keys twice or mutate its inputs', () => {
   const groups = Object.freeze([group]);
   const expected = [
     { kind: 'leaf', column: columns[0] },
-    { kind: 'band', group, span: 2 },
+    { kind: 'band', group, span: 2, firstColumnKey: 'name' },
     { kind: 'leaf', column: columns[3] },
   ];
   expect(headerRuns(columns, groups)).toEqual(expected);
