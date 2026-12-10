@@ -7,6 +7,7 @@ import { TableFooter } from './components/TableFooter';
 import { type RowExpansion, TableBody } from './components/TableBody';
 import { TableHead } from './components/TableHead';
 import { buildExportData } from './core/export';
+import { hasBands } from './core/headerGroups';
 import { getCounter } from './core/pagination';
 import type { FetchRows, Query, SortState } from './core/types';
 import { ownRowId } from './core/values';
@@ -152,9 +153,9 @@ function bodyFallback<R>({ columns, selectable = false, labels, tbodyClassName }
 }
 
 /** Header rows contributing to the table and body ARIA row indices. */
-function headerRowCount<R>({ showTableHeader, headerGroups }: ViewProps<R>): number {
+function headerRowCount<R>({ showTableHeader, headerGroups, columns }: ViewProps<R>): number {
   if (showTableHeader === false) return 0;
-  return headerGroups?.length ? 2 : 1;
+  return hasBands(columns, headerGroups) ? 2 : 1;
 }
 
 /** The `<thead>` and `<tbody>` props of `TableScroll`. */

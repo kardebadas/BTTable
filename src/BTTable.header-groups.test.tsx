@@ -262,14 +262,6 @@ it('renders separate bands for non-consecutive members in column order', () => {
   expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('rowspan', '2');
 });
 
-it('omits groups with no shown members while retaining two header rows', () => {
-  const { container } = setup({ headerGroups: [{ key: 'missing', header: 'Missing', columns: ['hidden'] }] });
-  expect(screen.queryByRole('columnheader', { name: 'Missing' })).toBeNull();
-  expect(container.querySelectorAll('thead tr')).toHaveLength(2);
-  expect(container.querySelectorAll('thead tr')[1].children).toHaveLength(0);
-  for (const cell of screen.getAllByRole('columnheader')) expect(cell).toHaveAttribute('rowspan', '2');
-});
-
 it('gives a key listed in two groups to the first group', () => {
   setup({ headerGroups: [...GROUPS, { key: 'other', header: 'Other', columns: ['score'] }] });
   expect(screen.getByRole('columnheader', { name: 'Profile' })).toHaveAttribute('colspan', '2');
@@ -332,4 +324,13 @@ it('keeps exports limited to leaf headers', async () => {
   setup({ onExport, exportFormats: ['pdf'] });
   fireEvent.click(screen.getByRole('button', { name: 'PDF' }));
   await waitFor(() => expect(onExport).toHaveBeenCalledWith('pdf', { headers: ['Id', 'Name', 'Points'], rows: [[1, 'Zoe', 20], [2, 'Ana', 10]] }));
+});
+
+it('omits groups with no shown members and renders one plain header row', () => {
+  const { container } = setup({ headerGroups: [{ key: 'missing', header: 'Missing', columns: ['hidden'] }] });
+  expect(screen.queryByRole('columnheader', { name: 'Missing' })).toBeNull();
+  expect(container.querySelectorAll('thead tr')).toHaveLength(1);
+  expect(container.querySelector('thead')?.classList.contains('btt-thead--grouped')).toBe(false);
+  expect(container.querySelector('thead th[rowspan]')).toBeNull();
+  expect(container.querySelector('table')?.getAttribute('aria-rowcount')).toBe('3');
 });

@@ -34,3 +34,8 @@ export function headerRuns<R>(columns: readonly Column<R>[], groups: readonly He
   }
   return runs;
 }
+
+/** Whether any shown column belongs to a group, i.e. the band row has at least one band. */
+export function hasBands<R>(columns: readonly Column<R>[], groups: readonly HeaderGroup[] | undefined): boolean {
+  return headerRuns(columns, groups ?? []).some((run) => run.kind === 'band');
+}

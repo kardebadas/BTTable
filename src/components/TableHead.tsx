@@ -110,10 +110,10 @@ function LeadingHeaders({ expandLabel, selectable, selectAll, rowSpan }: Pick<Ta
  */
 export function TableHead<R>(props: TableHeadProps<R>) {
   const { columns, headerGroups = [], sort, onSort, className } = props;
-  const grouped = headerGroups.length > 0;
+  const runs = headerRuns(columns, headerGroups);
+  const grouped = runs.some((run) => run.kind === 'band');
   const lastKey = grouped ? columns.at(-1)?.key : undefined;
   const rowSpan = grouped ? 2 : undefined;
-  const runs = headerRuns(columns, headerGroups);
   const ungrouped = new Set(runs.flatMap((run) => run.kind === 'leaf' ? [run.column.key] : []));
   return (
     <thead className={cx('btt-thead', className, grouped && 'btt-thead--grouped')} style={STICKY}>
