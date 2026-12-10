@@ -301,3 +301,10 @@ td.btt-error {
 .btt-table[aria-busy='true'] tbody {
   opacity: 0.6;
 }
+
+/* Static footer row (`footer` prop): totals or a form under the body, set apart by a strong top line. */
+:where(.btt-footer-cell, .btt-footer-lead) {
+  font-weight: 600;
+  background-color: var(--btt-surface);
+  border-top: 2px solid var(--btt-border-strong);
+}

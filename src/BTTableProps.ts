@@ -1,7 +1,7 @@
 import type { ErrorInfo, ReactNode } from 'react';
 import type { ControlProps } from './components/Controls';
 import type { RowCallbacks } from './components/TableBody';
-import type { Column, FetchAllRows, FetchRows, HeaderGroup, Query } from './core/types';
+import type { Column, FetchAllRows, FetchRows, FooterCell, HeaderGroup, Query } from './core/types';
 import type { VirtualizeMode } from './core/virtual';
 import type { RowId, RowSource } from './hooks/rowModel';
 import type { ClientTableState } from './hooks/useClientTable';
@@ -97,6 +97,14 @@ export type BTTableCommonProps<R> = RowCallbacks<R> &
   theadClassName?: string;
   /** Extra class on the `<tbody>`. */
   tbodyClassName?: string;
+  /**
+   * Non-empty cells add one static footer row (`<tfoot>`) after the body, in every state
+   * (empty, loading, error). The table passes no row data: compute totals yourself. Cells
+   * are keyed by position, so stateful content such as a form keeps its state.
+   */
+  footer?: readonly FooterCell[];
+  /** Extra class on the `<tfoot>`. */
+  tfootClassName?: string;
   onError?: (error: Error, info: ErrorInfo) => void;
   labels?: Partial<BTTableLabels>;
 };

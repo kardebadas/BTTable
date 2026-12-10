@@ -16,6 +16,13 @@ export type HeaderGroup = {
   className?: string;
 };
 
+/** One cell of the static footer row; `colSpan` merges it across that many columns. */
+export type FooterCell = {
+  content: ReactNode;
+  colSpan?: number;
+  className?: string;
+};
+
 /** Text filter operators; the default is `contains`. */
 export type TextOp = 'contains' | 'equals' | 'startsWith' | 'endsWith';
 
