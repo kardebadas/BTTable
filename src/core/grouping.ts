@@ -53,7 +53,7 @@ function groupStarts<R>(displayed: readonly RowEntry<R>[], groupBy: GroupKeyFn<R
   return starts;
 }
 
-/** Heading positions and per-group rows for `displayed`; group rows come from `scope`. */
+/** Heading positions and per-group rows for `displayed`; group rows come from `scope`. `heading(p)` returns one object per position, so a row memo can compare it. */
 export function groupLayout<R>(displayed: readonly RowEntry<R>[], scope: readonly RowEntry<R>[], groupBy: GroupKeyFn<R>): GroupLayout<R> {
   const starts = groupStarts(displayed, groupBy);
   const headingsUpTo = new Int32Array(displayed.length);
@@ -63,9 +63,14 @@ export function groupLayout<R>(displayed: readonly RowEntry<R>[], scope: readonl
     headingsUpTo[position] = count;
   }
   const rowsByKey = bucketByKey(scope, groupBy, (entry) => entry.row);
+  const cache = new Map<number, { groupKey: string | number; rows: readonly R[] }>();
   const heading = (position: number) => {
+    const cached = cache.get(position);
+    if (cached) return cached;
     const groupKey = groupBy(displayed[position].row);
-    return { groupKey, rows: rowsByKey.get(String(groupKey)) ?? NO_ROWS };
+    const context = { groupKey, rows: rowsByKey.get(String(groupKey)) ?? NO_ROWS };
+    cache.set(position, context);
+    return context;
   };
   return { starts, headingsUpTo, headings: count, heading };
 }

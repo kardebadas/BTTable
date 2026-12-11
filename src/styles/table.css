@@ -256,6 +256,14 @@
   border-bottom: 1px solid var(--btt-border);
 }
 
+/* Group heading rows (`groupBy` + `renderGroupHeader`; never .btt-row) */
+:where(.btt-group-cell) {
+  font-weight: 600;
+  text-align: left;
+  background-color: var(--btt-surface);
+  border-bottom: 1px solid var(--btt-border-strong);
+}
+
 /* Every-row export (fetchAllRows): the busy button and the status line */
 
 .btt-export[aria-busy='true'] {

@@ -16,6 +16,7 @@ import { indexOfId, type RowEntry, type RowId, type RowSource } from './hooks/ro
 import { type ClientTable as ClientTableModel, useClientTable } from './hooks/useClientTable';
 import type { Expansion } from './hooks/useExpansion';
 import { allRowsExport } from './hooks/useExportRunner';
+import { headingCount, useGroupLayout } from './hooks/useGroupLayout';
 import { useManualTable } from './hooks/useManualTable';
 import type { PagedTable } from './hooks/usePagedTable';
 import { useServerTable } from './hooks/useServerTable';
@@ -40,6 +41,8 @@ type ViewProps<R> = ContentProps<R> & {
   findPage?: (id: RowId) => number | null;
   /** The expanded detail rows (`renderDetail`). */
   expansion?: Expansion;
+  /** Rows the group headings cover: client mode's filtered rows; default `entries`. */
+  groupScope?: readonly RowEntry<R>[];
 };
 
 /** The status strip keeps one line of height, so loading never shifts the table. */
@@ -179,6 +182,8 @@ function TableScroll<R>(props: ViewProps<R>) {
   const expandable = Boolean(props.renderDetail) && props.expandToggle !== false;
   useScrollHandle(props, { ...scroll, lifecycle }, expandable);
   const { head, body, headerRows } = tableParts(props, scroll.virtual.range, useId(), expandable);
+  const grouping = useGroupLayout(props);
+  const bodyRows = entries.length + headingCount(grouping);
   const footerRows = props.footer?.length ? 1 : 0;
   // Collapsed borders: no border-spacing between rows, so rows sit exactly at their measured offsets.
   const tableStyle = { tableLayout: 'fixed', borderCollapse: 'collapse', width: '100%', minWidth: tableMinWidth(columns, selectable, expandable) } as const;
@@ -187,14 +192,14 @@ function TableScroll<R>(props: ViewProps<R>) {
   const scrollStyle = { overflow: 'auto', scrollbarGutter: 'stable', maxHeight: toCssSize(maxHeight), overflowAnchor: enabled ? 'none' : undefined } as const;
   return (
     <div className="btt-scroll" style={scrollStyle} ref={scrollRef}>
-      <table className={cx('btt-table', props.tableClassName)} style={tableStyle} aria-busy={loading} aria-rowcount={entries.length + headerRows + footerRows}>
+      <table className={cx('btt-table', props.tableClassName)} style={tableStyle} aria-busy={loading} aria-rowcount={bodyRows + headerRows + footerRows}>
         {props.caption !== undefined && <caption className="btt-caption">{props.caption}</caption>}
         <ColGroup columns={columns} selectable={selectable} expandable={expandable} headerGroups={props.headerGroups} />
         {showTableHeader && <TableHead {...head} />}
         <ErrorBoundary fallback={bodyFallback(props, expandable)} onError={props.onError} resetKey={entries}>
-          <TableBody {...body} className={props.tbodyClassName} rowClassName={props.rowClassName} rowProps={props.rowProps} rowTone={props.rowTone} lifecycle={lifecycle} />
+          <TableBody {...body} className={props.tbodyClassName} rowClassName={props.rowClassName} rowProps={props.rowProps} rowTone={props.rowTone} lifecycle={lifecycle} grouping={grouping} />
         </ErrorBoundary>
-        <TableFooter cells={props.footer} leading={leadingCount({ selectable, expandable })} rowIndex={entries.length + headerRows + 1} className={props.tfootClassName} />
+        <TableFooter cells={props.footer} leading={leadingCount({ selectable, expandable })} rowIndex={bodyRows + headerRows + 1} className={props.tfootClassName} />
       </table>
     </div>
   );
@@ -250,7 +255,7 @@ function ClientTable<R>(props: ContentProps<R> & { rows: RowSource<R> }) {
   useRowWarnings(props.rows, table.entries, props.getRowId);
   const controls = clientControls(table, props);
   const findPage = (id: RowId) => clientPageOf(table, props.pagination !== false, id);
-  const view = { entries: table.pageRows, viewKey: table.viewKey, sort: table.sort, onSort: table.toggleSort, findPage, expansion: table.expansion };
+  const view = { entries: table.pageRows, groupScope: table.filteredRows, viewKey: table.viewKey, sort: table.sort, onSort: table.toggleSort, findPage, expansion: table.expansion };
   return <TableView {...props} {...view} controls={controls} />;
 }
 

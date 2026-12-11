@@ -47,6 +47,7 @@ describe('groupLayout', () => {
     const first = layout.heading(2);
     expect(first.groupKey).toBe('b');
     expect(first.rows).toEqual([scope[2].row, scope[4].row]);
+    expect(layout.heading(2)).toBe(first);
     expect(layout.heading(2).rows).toBe(first.rows);
     expect(layout.heading(0).rows).toEqual([scope[0].row, scope[1].row, scope[3].row]);
   });
