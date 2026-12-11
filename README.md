@@ -314,9 +314,8 @@ const columns: Column<Sale>[] = [
 
 - **Equality** is the column's sort equality on its `value`, so `'a1'`/`'a01'`,
   `'Café'`/`'cafe'` and `1`/`'1'` merge. Give the column a `value` to tighten it. A bigint
-  merges only with an identical bigint, so `1n` and `'1'` never merge though they sort as
-  equal. Blank values (empty text, `null`, `NaN`, an invalid date) never merge, nor do
-  objects, arrays or React elements.
+  merges only with an identical bigint (never with `1` or `'1'`). Blank values (empty text,
+  `null`, `NaN`, an invalid date) never merge, nor do objects, arrays or React elements.
 - **A run breaks** (the next row starts a new cell) at each page's first row, at a group
   heading, after an open detail row, on an unequal value, and wherever a `mergeRows` column
   further left breaks (merges nest left to right).
