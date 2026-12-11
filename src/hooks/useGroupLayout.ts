@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from 'react';
 import { type GroupKeyFn, type GroupLayout, groupLayout } from '../core/grouping';
 import type { GroupHeaderContext } from '../core/types';
-import type { RowEntry } from './rowModel';
+import type { RowEntry, RowId } from './rowModel';
 
 /** What `useGroupLayout` reads: the rows on screen, the rows the headings cover, and the grouping props. */
 export type GroupLayoutInput<R> = {
@@ -23,6 +23,14 @@ export function useGroupLayout<R>({ entries, groupScope, groupBy, renderGroupHea
   const layout = useMemo(() => (on && groupBy ? groupLayout(entries, scope, groupBy) : undefined), [on, groupBy, entries, scope]);
   if (!layout || !renderGroupHeader) return undefined;
   return { layout, render: renderGroupHeader, className: groupRowClassName };
+}
+
+const NO_IDS: readonly RowId[] = [];
+
+/** Ids of the rows that open a group heading; the same array while the layout is the same. */
+export function useGroupStartIds<R>(entries: readonly RowEntry<R>[], grouping: BodyGrouping<R> | undefined): readonly RowId[] {
+  const starts = grouping?.layout.starts;
+  return useMemo(() => (starts ? [...starts].map((position) => entries[position].id) : NO_IDS), [starts, entries]);
 }
 
 /** Heading rows in the body: 0 without grouping. */

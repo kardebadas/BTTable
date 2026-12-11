@@ -1,0 +1,133 @@
+import { createRef } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { BTTable } from './BTTable';
+import type { BTTableClientProps } from './BTTableProps';
+import type { Column } from './core/types';
+import type { BTTableHandle } from './hooks/useTableHandle';
+import {
+  COLUMNS,
+  geometry,
+  installFakeGeometry,
+  MockResizeObserver,
+  mountedIds,
+  range,
+  type Row,
+  rowElement,
+  rowProps,
+  ROWS_1000,
+  scroller,
+  scrollTo,
+  spacers,
+} from './testing/virtualFixture';
+
+installFakeGeometry();
+
+const byTen = (row: Row) => Math.floor(row.id / 10);
+const heading = ({ groupKey }: { groupKey: string | number }) => `Group ${groupKey}`;
+
+/** 1000 rows of 40 px in groups of 10, each group under a 30 px heading, virtualized. */
+function setup(props: Partial<BTTableClientProps<Row>> = {}) {
+  for (const id of range(0, 1000)) geometry.heights.set(id, 40);
+  geometry.groupHeight = 30;
+  const ref = createRef<BTTableHandle>();
+  const view = render(
+    <BTTable ref={ref} columns={COLUMNS} rows={ROWS_1000} pagination={false} rowProps={rowProps} groupBy={byTen} renderGroupHeader={heading} {...props} />,
+  );
+  return { ...view, handle: () => ref.current as BTTableHandle };
+}
+
+const TOTAL = 1000 * 40 + 100 * 30;
+const unitOf = (id: number) => (id % 10 === 0 ? 70 : 40);
+
+/** Content height: both spacers plus the measured units of the mounted rows. */
+function contentHeight(container: HTMLElement): number {
+  const { top, bottom } = spacers(container);
+  const mounted = mountedIds(container).reduce((sum, id) => sum + unitOf(id), 0);
+  return parseFloat(top ?? '0') + parseFloat(bottom ?? '0') + mounted;
+}
+
+/** Scrolls through the whole table, so every row has been mounted and measured, then back to the top. */
+function measureAll(container: HTMLElement) {
+  for (let top = 0; top <= TOTAL; top += 400) scrollTo(container, top);
+  scrollTo(container, 0);
+}
+
+describe('virtualized group headings', () => {
+  it('count each heading in its first row unit: the total height has every heading', () => {
+    const { container } = setup();
+    measureAll(container);
+    expect(contentHeight(container)).toBe(TOTAL);
+  });
+
+  it('mount the rows of the middle with each heading right before its first row', () => {
+    const { container } = setup();
+    measureAll(container);
+    scrollTo(container, 500 * 40 + 50 * 30);
+    const ids = mountedIds(container);
+    expect(ids[0]).toBe(492);
+    expect(ids).toContain(500);
+    expect(contentHeight(container)).toBe(TOTAL);
+    for (const id of ids) {
+      const previous = rowElement(container, id).previousElementSibling;
+      expect(previous?.classList.contains('btt-group-row')).toBe(id % 10 === 0);
+      if (id % 10 === 0) expect(previous).toHaveTextContent(`Group ${id / 10}`);
+    }
+  });
+
+  it('observe the heading and re-measure the unit when it resizes', () => {
+    const { container } = setup();
+    const group = scroller(container).querySelector('tr.btt-group-row') as HTMLElement;
+    const observer = MockResizeObserver.instances.at(-1) as MockResizeObserver;
+    expect(observer.observed.has(group)).toBe(true);
+    const before = contentHeight(container);
+    geometry.groupHeight = 130;
+    observer.trigger([group]);
+    const { bottom } = spacers(container);
+    const mounted = mountedIds(container).reduce((sum, id) => sum + unitOf(id) + (id % 10 === 0 ? 100 : 0), 0);
+    expect(parseFloat(bottom ?? '0') + mounted).toBeGreaterThan(before);
+    expect(mountedIds(container)[0]).toBe(0);
+  });
+
+  it('scrollToRow of a group-start row lands on its heading', () => {
+    const { container, handle } = setup();
+    measureAll(container);
+    act(() => {
+      handle().scrollToRow(500);
+    });
+    expect(geometry.scrollTops.get(scroller(container))).toBe(500 * 40 + 50 * 30);
+  });
+
+  it('scrollToRow of a mounted group-start row aligns its heading with the top', () => {
+    const { container, handle } = setup();
+    const row = rowElement(container, 10);
+    const group = row.previousElementSibling as HTMLElement;
+    const place = (element: HTMLElement, top: number, height: number) => {
+      element.getBoundingClientRect = () => ({ top, bottom: top + height, height }) as DOMRect;
+    };
+    place(group, 400, 30);
+    place(row, 430, 40);
+    handle().scrollToRow(10);
+    expect(geometry.scrollTops.get(scroller(container))).toBe(400);
+  });
+
+  it('drop the cached heights of rows that stop or start a group after a re-sort', () => {
+    const { container } = setup();
+    scrollTo(container, 500 * 40);
+    const button = within(screen.getByRole('columnheader', { name: 'Id' })).getByRole('button');
+    fireEvent.click(button);
+    fireEvent.click(button);
+    const ids = mountedIds(container);
+    expect(ids.slice(0, 3)).toEqual([9, 8, 7]);
+    expect(ids).not.toContain(500);
+    expect(parseFloat(spacers(container).bottom ?? '0')).toBe((1000 - ids.length) * 40);
+  });
+
+  it('do not merge cells while virtualized', () => {
+    const merged: Column<Row>[] = [COLUMNS[0], { ...COLUMNS[1], mergeRows: true }];
+    const { container } = setup({ rows: ROWS_1000.map((row) => ({ ...row, name: `Name ${byTen(row)}` })), columns: merged });
+    expect(mountedIds(container).length).toBeGreaterThan(1);
+    expect(container.querySelector('td.btt-cell--merged')).toBeNull();
+    expect(container.querySelectorAll('td[rowspan]')).toHaveLength(0);
+  });
+});

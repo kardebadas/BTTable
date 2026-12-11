@@ -16,7 +16,7 @@ import { indexOfId, type RowEntry, type RowId, type RowSource } from './hooks/ro
 import { type ClientTable as ClientTableModel, useClientTable } from './hooks/useClientTable';
 import type { Expansion } from './hooks/useExpansion';
 import { allRowsExport } from './hooks/useExportRunner';
-import { headingCount, useGroupLayout } from './hooks/useGroupLayout';
+import { type BodyGrouping, headingCount, useGroupLayout, useGroupStartIds } from './hooks/useGroupLayout';
 import { useManualTable } from './hooks/useManualTable';
 import type { PagedTable } from './hooks/usePagedTable';
 import { useServerTable } from './hooks/useServerTable';
@@ -85,12 +85,13 @@ function rowEstimate(estimatedRowHeight: number | undefined): number {
 }
 
 /** Virtualization per the `maxHeight` / `virtualize` / `virtualizeThreshold` / `estimatedRowHeight` props. */
-function useTableVirtualization<R>(props: ViewProps<R>) {
+function useTableVirtualization<R>(props: ViewProps<R>, grouping: BodyGrouping<R> | undefined) {
   const { entries, viewKey, maxHeight = 600, virtualize = 'auto', virtualizeThreshold = 100 } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
   const enabled = shouldVirtualize({ virtualize, maxHeight, rowCount: entries.length, threshold: virtualizeThreshold });
   const estimatedRowHeight = rowEstimate(props.estimatedRowHeight);
-  const virtual = useVirtualRows({ entries, viewKey, enabled, estimatedRowHeight, scrollRef, expandedIds: props.expansion?.expandedIds });
+  const groupStartIds = useGroupStartIds(entries, grouping);
+  const virtual = useVirtualRows({ entries, viewKey, enabled, estimatedRowHeight, scrollRef, expandedIds: props.expansion?.expandedIds, groupStartIds });
   return { scrollRef, enabled, virtual, maxHeight };
 }
 
@@ -181,13 +182,13 @@ function mergesRows<R>(columns: readonly Column<R>[], virtualized: boolean): boo
 /** The scroll container and the table: fixed layout, sticky header (unless hidden), rows virtualized when on. */
 function TableScroll<R>(props: ViewProps<R>) {
   const { columns, entries, selectable = false, loading = false, showTableHeader = true } = props;
-  const scroll = useTableVirtualization(props);
+  const grouping = useGroupLayout(props);
+  const scroll = useTableVirtualization(props, grouping);
   const { scrollRef, enabled, maxHeight } = scroll;
   const lifecycle = useRowLifecycle(props);
   const expandable = Boolean(props.renderDetail) && props.expandToggle !== false;
   useScrollHandle(props, { ...scroll, lifecycle }, expandable);
   const { head, body, headerRows } = tableParts(props, scroll.virtual.range, useId(), expandable);
-  const grouping = useGroupLayout(props);
   const bodyRows = entries.length + headingCount(grouping);
   const footerRows = props.footer?.length ? 1 : 0;
   // Collapsed borders: no border-spacing between rows, so rows sit exactly at their measured offsets.

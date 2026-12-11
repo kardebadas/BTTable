@@ -4,7 +4,7 @@ import type { Column } from '../core/types';
 import type { Offsets } from '../core/heightTree';
 import { indexOfId, type RowEntry, type RowId } from './rowModel';
 import { useBrowserLayoutEffect } from './useBrowserLayoutEffect';
-import { detailRowOf } from './virtualMeasure';
+import { detailRowOf, groupRowOf } from './virtualMeasure';
 
 /** Where `scrollToRow` puts the row in the scroll area (below the sticky header). */
 export type RowAlign = 'start' | 'center' | 'end' | 'nearest';
@@ -70,16 +70,14 @@ type ScrollRequest = { id: RowId; align: RowAlign; focusKey?: string; jumped: bo
 
 type Live<R> = { input: HandleInput<R> | null; pending: ScrollRequest | null };
 
-/** The box of a row and its open detail row together, the unit `scrollToRow` aligns. */
+/** The box of a row with the group heading it opens and its open detail row, the unit `scrollToRow` aligns. */
 function unitRect(row: HTMLElement): { top: number; bottom: number; height: number } {
-  const rect = row.getBoundingClientRect();
-  const detail = detailRowOf(row);
-  if (!detail) return rect;
-  const bottom = detail.getBoundingClientRect().bottom;
-  return { top: rect.top, bottom, height: bottom - rect.top };
+  const top = (groupRowOf(row) ?? row).getBoundingClientRect().top;
+  const bottom = (detailRowOf(row) ?? row).getBoundingClientRect().bottom;
+  return { top, bottom, height: bottom - top };
 }
 
-/** How far to scroll so the row (with its open detail row) sits at `align` in the area below the sticky header. */
+/** How far to scroll so the row (with its heading and open detail row) sits at `align` in the area below the sticky header. */
 function alignDelta(scroller: HTMLElement, row: HTMLElement, align: RowAlign): number {
   const box = scroller.getBoundingClientRect();
   const head = scroller.querySelector('thead')?.getBoundingClientRect().height ?? 0;

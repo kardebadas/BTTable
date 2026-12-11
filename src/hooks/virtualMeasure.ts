@@ -36,19 +36,36 @@ export function detailRowOf(row: Element): Element | null {
   return next?.classList.contains('btt-detail-row') ? next : null;
 }
 
-/** A row's measured unit: the data row plus its detail row, so both move as one. */
-function unitHeight(row: Element): number {
-  const detail = detailRowOf(row);
-  return row.getBoundingClientRect().height + (detail ? detail.getBoundingClientRect().height : 0);
+/** The group heading row (`tr.btt-group-row`) right before a data row, if any. */
+export function groupRowOf(row: Element): Element | null {
+  const previous = row.previousElementSibling;
+  return previous?.classList.contains('btt-group-row') ? previous : null;
 }
 
-/** Measures the units of the given elements that are mounted rows (or their detail rows) of the last commit: index → height. */
+/** The rows of a data row's unit: its group heading, itself and its detail row, when present. */
+function unitRows(row: Element): Element[] {
+  return [groupRowOf(row), row, detailRowOf(row)].filter((element): element is Element => element !== null);
+}
+
+/** A row's measured unit: the group heading it opens, the data row and its detail row, so all move as one. */
+function unitHeight(row: Element): number {
+  return unitRows(row).reduce((sum, element) => sum + element.getBoundingClientRect().height, 0);
+}
+
+/** The data row of a unit element: a detail row's previous sibling, a heading's next one, else the element itself. */
+function dataRowOf(element: Element): Element | null {
+  if (element.classList.contains('btt-detail-row')) return element.previousElementSibling;
+  if (element.classList.contains('btt-group-row')) return element.nextElementSibling;
+  return element;
+}
+
+/** Measures the units of the given elements that are mounted rows (or their headings or detail rows) of the last commit: index → height. */
 function measure<R>(live: Live<R>, elements: Iterable<Element>): Map<number, number> {
   const measured = new Map<number, number>();
   for (const element of elements) {
     const index = live.ids.get(element);
     if (index === undefined) continue;
-    const row = element.classList.contains('btt-detail-row') ? element.previousElementSibling : element;
+    const row = dataRowOf(element);
     if (row) measured.set(index, unitHeight(row));
   }
   return measured;
@@ -66,8 +83,9 @@ function storeHeights<R>(cache: Heights, live: Live<R>, measured: Map<number, nu
 }
 
 /**
- * Forgets the heights of rows whose detail row opened or closed, so an unmounted one falls
- * back to the estimate instead of a stale height. True when any was cached.
+ * Forgets the heights of rows whose detail row opened or closed (or that started or stopped
+ * opening a group), so an unmounted one falls back to the estimate instead of a stale
+ * height. True when any was cached.
  */
 function resetHeights<R>(cache: Heights, live: Live<R>, toggled: readonly RowId[]): boolean {
   let reset = false;
@@ -104,8 +122,9 @@ export function applyMeasurements<R>(shared: Shared<R>, { elements, toggled = []
   placeView(shared, scroller, { top: pos.top + tree.offset(anchor) - anchorTop, rendered });
 }
 
-/** The ids in exactly one of the two lists: rows whose detail row opened or closed. */
+/** The ids in exactly one of the two lists: rows whose detail row opened or closed, or that started or stopped opening a group. */
 function toggledIds(before: readonly RowId[], after: readonly RowId[]): RowId[] {
+  if (before === after) return [];
   const kept = new Set(before);
   return after.filter((id) => !kept.delete(id)).concat([...kept]);
 }
@@ -114,6 +133,8 @@ function toggledIds(before: readonly RowId[], after: readonly RowId[]): RowId[] 
 export type CommitInput<R> = {
   enabled: boolean;
   expandedIds: readonly RowId[];
+  /** Rows that open a group heading: a row that starts or stops opening one has a new height to measure. */
+  groupStartIds: readonly RowId[];
   entries: readonly RowEntry<R>[];
   estimate: number;
   tree: HeightTree;
@@ -128,7 +149,7 @@ function mountedRows(scroller: HTMLElement): HTMLElement[] {
 
 type Commit<R> = Pick<CommitInput<R>, 'entries' | 'estimate' | 'tree' | 'start'> & { rows: HTMLElement[] };
 
-/** Points `live` at the committed list and maps each mounted row element, and its detail row, to its index. */
+/** Points `live` at the committed list and maps each mounted row element, its heading and its detail row, to its index. */
 function recordCommit<R>(live: Live<R>, commit: Commit<R>): void {
   live.entries = commit.entries;
   live.estimate = commit.estimate;
@@ -137,34 +158,37 @@ function recordCommit<R>(live: Live<R>, commit: Commit<R>): void {
   commit.rows.forEach((row, i) => {
     const index = commit.start + i;
     if (index >= commit.entries.length) return;
-    live.ids.set(row, index);
-    const detail = detailRowOf(row);
-    if (detail) live.ids.set(detail, index);
+    unitRows(row).forEach((element) => live.ids.set(element, index));
   });
 }
 
-/** (Re)observes the scroller, the mounted rows and their detail rows. */
+/** (Re)observes the scroller, the mounted rows, their headings and their detail rows. */
 function observeRows(observer: ResizeObserver | null, scroller: HTMLElement, rows: HTMLElement[]): void {
   if (!observer) return;
   observer.disconnect();
   observer.observe(scroller);
-  rows.forEach((row) => {
-    observer.observe(row);
-    const detail = detailRowOf(row);
-    if (detail) observer.observe(detail);
-  });
+  rows.forEach((row) => unitRows(row).forEach((element) => observer.observe(element)));
+}
+
+/** Returns, once per commit, the rows whose unit gained or lost a detail row or a group heading since the last call. */
+function useUnitChanges(expandedIds: readonly RowId[], groupStartIds: readonly RowId[]): () => RowId[] {
+  const before = useRef({ expandedIds, groupStartIds });
+  return () => {
+    const last = before.current;
+    before.current = { expandedIds, groupStartIds };
+    return toggledIds(last.expandedIds, expandedIds).concat(toggledIds(last.groupStartIds, groupStartIds));
+  };
 }
 
 /**
  * After every commit: maps the mounted rows to their indexes, (re)observes them and their
  * detail rows, and measures them at once, so newly mounted rows replace their estimate before the browser paints.
  */
-export function useMeasureAfterCommit<R>({ enabled, observer, expandedIds, ...commit }: CommitInput<R>, shared: Shared<R>): void {
-  const expandedBefore = useRef(expandedIds);
+export function useMeasureAfterCommit<R>({ enabled, observer, expandedIds, groupStartIds, ...commit }: CommitInput<R>, shared: Shared<R>): void {
+  const unitChanges = useUnitChanges(expandedIds, groupStartIds);
   useBrowserLayoutEffect(() => {
     const scroller = shared.scrollRef.current;
-    const toggled = toggledIds(expandedBefore.current, expandedIds);
-    expandedBefore.current = expandedIds;
+    const toggled = unitChanges();
     if (!enabled || !scroller) {
       toggled.forEach((id) => shared.cache.delete(id));
       return;
