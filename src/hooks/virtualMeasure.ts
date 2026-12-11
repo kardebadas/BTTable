@@ -188,8 +188,9 @@ function useUnitChanges(expandedIds: readonly RowId[], groupStartIds: readonly R
 }
 
 /**
- * After every commit: maps the mounted rows to their indexes, (re)observes them and their
- * detail rows, and measures them at once, so newly mounted rows replace their estimate before the browser paints.
+ * After every commit: maps the mounted rows to their indexes, (re)observes them, their
+ * headings and their detail rows, and measures them at once, so newly mounted rows replace
+ * their estimate before the browser paints.
  */
 export function useMeasureAfterCommit<R>({ enabled, observer, expandedIds, groupStartIds, ...commit }: CommitInput<R>, shared: Shared<R>): void {
   const unitChanges = useUnitChanges(expandedIds, groupStartIds);

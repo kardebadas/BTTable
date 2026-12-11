@@ -86,13 +86,13 @@ describe('virtualized group headings', () => {
     const group = scroller(container).querySelector('tr.btt-group-row') as HTMLElement;
     const observer = MockResizeObserver.instances.at(-1) as MockResizeObserver;
     expect(observer.observed.has(group)).toBe(true);
-    const before = contentHeight(container);
+    expect(mountedIds(container)).toEqual(range(0, 13));
     geometry.groupHeight = 130;
     observer.trigger([group]);
-    const { bottom } = spacers(container);
-    const mounted = mountedIds(container).reduce((sum, id) => sum + unitOf(id) + (id % 10 === 0 ? 100 : 0), 0);
-    expect(parseFloat(bottom ?? '0') + mounted).toBeGreaterThan(before);
-    expect(mountedIds(container)[0]).toBe(0);
+    // Row 0 alone is now 170 px: row 1 reaches the viewport bottom, 8 rows of overscan below it.
+    expect(mountedIds(container)).toEqual(range(0, 10));
+    // Below: rows 10-999 at 40 px each, plus row 10's heading (30 px), measured when it was mounted.
+    expect(spacers(container).bottom).toBe(`${990 * 40 + 30}px`);
   });
 
   it('scrollToRow of a group-start row lands on its heading', () => {
