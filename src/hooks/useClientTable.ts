@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type GroupKeyFn, groupOrder } from '../core/grouping';
 import { clampPage, pageCount, paginate } from '../core/pagination';
 import type { Column, FilterState, SortState } from '../core/types';
 import { buildEntries, type RowEntry, type RowId, type RowSource } from './rowModel';
@@ -39,6 +40,8 @@ export type UseClientTableOptions<R> = ViewStateProps &
   onSelectionChange?: SelectionChange<R>;
   /** The checkbox column; turning it off clears the selection. */
   selectable?: boolean;
+  /** Orders the filtered, sorted rows by group (first appearance in `rows`), keeping the sort inside each group. Should be stable (memoized). */
+  groupBy?: GroupKeyFn<R>;
 };
 
 /** Client table state, derived rows and actions, as consumed by the table components. */
@@ -60,7 +63,7 @@ export type ClientTable<R> = TableActions & {
   viewKey: string;
   /** Every valid row, in `rows` order, before search and filters. */
   entries: RowEntry<R>[];
-  /** Every row passing search and filters, sorted. */
+  /** Every row passing search and filters, sorted (inside their groups with `groupBy`). */
   filteredRows: RowEntry<R>[];
   /** The rows of the current page (all filtered rows when pagination is off). */
   pageRows: RowEntry<R>[];
@@ -128,9 +131,9 @@ function useWarmSearch<R>(index: RowIndex<R>, enabled: boolean): void {
   }, [index, enabled]);
 }
 
-/** Searched → filtered → sorted rows, memoized per input, on per-row values cached in a `RowIndex`. */
+/** Searched → filtered → sorted (→ grouped) rows, memoized per input, on per-row values cached in a `RowIndex`. */
 function useFilteredRows<R>(options: UseClientTableOptions<R>, state: TableState) {
-  const { rows, columns, getRowId } = options;
+  const { rows, columns, getRowId, groupBy } = options;
   const entries = useMemo(() => buildEntries(rows, getRowId), [rows, getRowId]);
   const index = useMemo(() => new RowIndex(entries, columns), [entries, columns]);
   const { used, warm } = useSearchUsed(state);
@@ -139,7 +142,8 @@ function useFilteredRows<R>(options: UseClientTableOptions<R>, state: TableState
   const searched = useMemo(() => index.search(search), [index, search]);
   const filtered = useMemo(() => index.filter(searched, filters), [index, searched, filters]);
   const sorted = useMemo(() => index.sort(filtered, sort), [index, filtered, sort]);
-  return { entries, sorted, warmSearch: warm };
+  const grouped = useMemo(() => (groupBy ? groupOrder(sorted, entries, groupBy) : sorted), [sorted, entries, groupBy]);
+  return { entries, sorted: grouped, warmSearch: warm };
 }
 
 /**

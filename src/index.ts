@@ -16,6 +16,7 @@ export type {
   FilterType,
   FilterValue,
   FooterCell,
+  GroupHeaderContext,
   HeaderGroup,
   NumberOp,
   Option,

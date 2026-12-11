@@ -1,7 +1,7 @@
 import type { ErrorInfo, ReactNode } from 'react';
 import type { ControlProps } from './components/Controls';
 import type { RowCallbacks } from './components/TableBody';
-import type { Column, FetchAllRows, FetchRows, FooterCell, HeaderGroup, Query } from './core/types';
+import type { Column, FetchAllRows, FetchRows, FooterCell, GroupHeaderContext, HeaderGroup, Query } from './core/types';
 import type { VirtualizeMode } from './core/virtual';
 import type { RowId, RowSource } from './hooks/rowModel';
 import type { ClientTableState } from './hooks/useClientTable';
@@ -105,6 +105,16 @@ export type BTTableCommonProps<R> = RowCallbacks<R> &
   footer?: readonly FooterCell[];
   /** Extra class on the `<tfoot>`. */
   tfootClassName?: string;
+  /**
+   * Group key of a row; works with `renderGroupHeader`, and without it grouping is off
+   * (development warning). Client mode keeps rows of a group together, groups in the order
+   * they first appear in `rows`, sorted inside each group. Should be stable (memoized).
+   */
+  groupBy?: (row: R) => string | number;
+  /** Content of each group heading row; works with `groupBy`. Should be stable (memoized). */
+  renderGroupHeader?: (ctx: GroupHeaderContext<R>) => ReactNode;
+  /** Extra class on each group heading row. */
+  groupRowClassName?: string;
   onError?: (error: Error, info: ErrorInfo) => void;
   labels?: Partial<BTTableLabels>;
 };

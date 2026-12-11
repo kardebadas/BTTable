@@ -153,3 +153,6 @@ export type FetchAllRows<R> = (query: ExportQuery, ctx: { signal: AbortSignal })
 
 /** Export payload: one text header per column and one row of cell values per data row. */
 export type ExportData = { headers: string[]; rows: (string | number)[][] };
+
+/** What `renderGroupHeader` receives: the group key and every filtered row of the group. */
+export type GroupHeaderContext<R> = { groupKey: string | number; rows: readonly R[] };

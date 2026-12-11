@@ -210,6 +210,7 @@ function SelectionBar<R>({ controls, selectable, renderSelectionBar }: ViewProps
 
 function TableView<R>(props: ViewProps<R>) {
   const { controls } = props;
+  useWarnOnce(Boolean(props.groupBy) && !props.renderGroupHeader, 'BTTable: groupBy needs renderGroupHeader; no group headings are shown.');
   const loading = props.loading ?? false;
   return (
     <>
@@ -244,7 +245,8 @@ function clientPageOf<R>(table: ClientTableModel<R>, paginated: boolean, id: Row
 }
 
 function ClientTable<R>(props: ContentProps<R> & { rows: RowSource<R> }) {
-  const table = useClientTable(props);
+  // Grouping is on only with both props.
+  const table = useClientTable({ ...props, groupBy: props.renderGroupHeader ? props.groupBy : undefined });
   useRowWarnings(props.rows, table.entries, props.getRowId);
   const controls = clientControls(table, props);
   const findPage = (id: RowId) => clientPageOf(table, props.pagination !== false, id);
