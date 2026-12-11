@@ -244,8 +244,8 @@ function clientPageOf<R>(table: ClientTableModel<R>, paginated: boolean, id: Row
   return paginated ? Math.floor(index / table.pageSize) + 1 : 1;
 }
 
+/** Client mode; grouping is on only when both `groupBy` and `renderGroupHeader` are given. */
 function ClientTable<R>(props: ContentProps<R> & { rows: RowSource<R> }) {
-  // Grouping is on only with both props.
   const table = useClientTable({ ...props, groupBy: props.renderGroupHeader ? props.groupBy : undefined });
   useRowWarnings(props.rows, table.entries, props.getRowId);
   const controls = clientControls(table, props);

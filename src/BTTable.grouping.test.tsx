@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BTTable } from './BTTable';
 import type { BTTableProps } from './BTTableProps';
@@ -22,13 +22,13 @@ describe('groupBy without renderGroupHeader', () => {
     ['client', { rows: ROWS }],
     ['server', { fetchRows: () => new Promise<never>(() => {}) }],
     ['manual', { mode: 'manual', rows: ROWS, onQueryChange: () => {}, totalRows: 3 }],
-  ])('warns once in %s mode and keeps rows order', (_mode, source) => {
+  ])('warns once in %s mode and keeps rows order', (mode, source) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const props = { columns: COLUMNS, groupBy: byGroup, ...source } as unknown as BTTableProps<Item>;
     const { rerender, container } = render(<BTTable<Item> {...props} />);
     rerender(<BTTable<Item> {...props} />);
     expect(warn.mock.calls.filter((call) => call[0] === MESSAGE)).toHaveLength(1);
-    if (_mode === 'client') expect(cells(container)).toEqual(['b', 'a', 'b']);
+    if (mode === 'client') expect(cells(container)).toEqual(['b', 'a', 'b']);
   });
 
   it('does not warn when renderGroupHeader is given, and groups the client rows', () => {
@@ -36,5 +36,12 @@ describe('groupBy without renderGroupHeader', () => {
     const { container } = render(<BTTable<Item> rows={ROWS} columns={COLUMNS} groupBy={byGroup} renderGroupHeader={({ groupKey }) => groupKey} />);
     expect(warn).not.toHaveBeenCalledWith(MESSAGE);
     expect(cells(container)).toEqual(['b', 'b', 'a']);
+  });
+
+  it('exports the client rows in grouped order', async () => {
+    const onExport = vi.fn();
+    render(<BTTable<Item> rows={ROWS} columns={COLUMNS} groupBy={byGroup} renderGroupHeader={({ groupKey }) => groupKey} exportFormats={['pdf']} onExport={onExport} />);
+    fireEvent.click(screen.getByRole('button', { name: 'PDF' }));
+    await waitFor(() => expect(onExport).toHaveBeenCalledWith('pdf', { headers: ['Group'], rows: [['b'], ['b'], ['a']] }));
   });
 });
