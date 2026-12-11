@@ -109,6 +109,7 @@ export type BTTableCommonProps<R> = RowCallbacks<R> &
    * Group key of a row; works with `renderGroupHeader`, and without it grouping is off
    * (development warning). Client mode keeps rows of a group together, groups in the order
    * they first appear in `rows`, sorted inside each group. Should be stable (memoized).
+   * Changing it keeps the current page and scroll; reset them with `page` or `resetKey` when switching grouping.
    */
   groupBy?: (row: R) => string | number;
   /** Content of each group heading row; works with `groupBy`. Should be stable (memoized). */

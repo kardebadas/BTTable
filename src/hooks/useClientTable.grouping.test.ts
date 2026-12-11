@@ -57,4 +57,15 @@ describe('groupBy', () => {
     expect(ids(result.current.pageRows)).toEqual(['a1', 'a2']);
     expect(ids(onStateChange.mock.lastCall?.[0].filteredRows.map((row: Item) => ({ row })))).toEqual(['b1', 'b2', 'a1', 'a2']);
   });
+
+  it('keeps the page when groupBy switches to another function', () => {
+    const rows = [...ITEMS, { id: 'c1', name: 'c1', group: 'c' }, { id: 'c2', name: 'c2', group: 'c' }];
+    const byName = (row: Item) => row.name;
+    const initialProps: UseClientTableOptions<Item> = { rows, columns: ITEM_COLUMNS, groupBy: byGroup, pageSize: 2 };
+    const { result, rerender } = renderHook((props: UseClientTableOptions<Item>) => useClientTable(props), { initialProps });
+    act(() => result.current.setPage(2));
+    rerender({ ...initialProps, groupBy: byName });
+    expect(result.current.page).toBe(2);
+    expect(ids(result.current.pageRows)).toEqual(['b2', 'a2']);
+  });
 });
