@@ -1,6 +1,6 @@
 {
   "name": "@kardebadas/bttable",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Fixed-layout React data table for client-side or server-synced rows.",
   "author": "Bruno Tavares",
   "license": "PolyForm-Noncommercial-1.0.0",

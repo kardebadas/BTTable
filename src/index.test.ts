@@ -3,7 +3,7 @@ import * as api from './index';
 
 describe('package entry', () => {
   it('exports the package version', () => {
-    expect(api.VERSION).toBe('0.2.0');
+    expect(api.VERSION).toBe('0.3.0');
   });
 
   it('exports the pure helpers callers may need', () => {

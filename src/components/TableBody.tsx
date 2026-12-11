@@ -1,11 +1,14 @@
-import { type HTMLAttributes, memo, type ReactNode, useRef } from 'react';
-import type { Column } from '../core/types';
+import { type HTMLAttributes, memo, type ReactNode, useMemo, useRef } from 'react';
+import { mergeSpans as planMergeSpans, rowCells } from '../core/cellPlan';
+import type { Column, GroupHeaderContext } from '../core/types';
 import type { VirtualWindow } from '../core/virtual';
 import type { RowEntry, RowId } from '../hooks/rowModel';
+import type { BodyGrouping } from '../hooks/useGroupLayout';
 import { type RowLifecycle, useRowEffects } from '../hooks/useRowLifecycle';
 import { Cell } from './Cell';
 import { cx } from './classNames';
 import { leadingCount } from './ColGroup';
+import { GroupRow } from './GroupRow';
 
 /** Attributes for a body `<tr>`, including `data-*` attributes such as `data-testid`. */
 export type RowAttributes = HTMLAttributes<HTMLTableRowElement> & {
@@ -114,8 +117,21 @@ type RowDetailProps<R> = {
   detailIdPrefix?: string;
 };
 
+/** Per-row group heading props, flat and stable per layout so the row memo compares each one. */
+type RowGroupProps<R> = {
+  /** Whether a group heading opens right before this row. */
+  groupStart?: boolean;
+  /** Headings at positions up to and including this row's. */
+  headingsUpTo?: number;
+  /** Context of the heading; only on rows at a group start. */
+  groupContext?: GroupHeaderContext<R>;
+  renderGroupHeader?: (ctx: GroupHeaderContext<R>) => ReactNode;
+  groupRowClassName?: string;
+};
+
 type RowProps<R> = RowCallbacks<R> &
-  RowDetailProps<R> & {
+  RowDetailProps<R> &
+  RowGroupProps<R> & {
     entry: RowEntry<R>;
     columns: readonly Column<R>[];
     /** Index in the whole list, 0-based: drives the odd/even class and `aria-rowindex`. */
@@ -129,6 +145,13 @@ type RowProps<R> = RowCallbacks<R> &
     selectRowLabel?: string;
     /** Stable: where the row registers its `<tr>` and reports its mount. */
     lifecycle?: RowLifecycle<R>;
+    /** This row's `rowSpan` plan of the `mergeRows` columns; undefined: no merging. */
+    mergeSpans?: string;
+    /**
+     * The entry count while the last entry's detail row is closed, else -1: a merged cell whose run
+     * reaches the body's last line gets `btt-cell--merged-last`.
+     */
+    lastLine?: number;
   };
 
 function rowClasses<R>({ entry, position, rowClassName, rowTone }: RowProps<R>, extra: string | undefined): string {
@@ -138,34 +161,38 @@ function rowClasses<R>({ entry, position, rowClassName, rowTone }: RowProps<R>, 
 
 /** The data row `tr.btt-row`: toggle cell, selection cell, then one cell per column. */
 function DataRow<R>(props: RowProps<R> & { detailId: string }) {
-  const { entry, columns, position, headerRows, selectable, ...select } = props;
+  const { entry, columns, position, headerRows, selectable, headingsUpTo = 0, ...select } = props;
   const rowRef = useRef<HTMLTableRowElement>(null);
   useRowEffects(entry, rowRef, props.lifecycle);
   const attributes = props.rowProps?.(entry.row, entry.index) ?? {};
   return (
-    <tr {...attributes} ref={rowRef} className={rowClasses(props, attributes.className)} aria-rowindex={position + headerRows + 1}>
+    <tr {...attributes} ref={rowRef} className={rowClasses(props, attributes.className)} aria-rowindex={position + headingsUpTo + headerRows + 1}>
       {props.expandable && (
         <ExpandCell id={entry.id} expanded={props.expanded} onToggle={props.onToggleExpand} label={props.expandLabel} detailId={props.detailId} />
       )}
       {selectable && <SelectCell id={entry.id} selected={select.selected} onToggle={select.onToggleRow} label={select.selectRowLabel} />}
-      {columns.map((column) => (
-        <Cell key={column.key} column={column} entry={entry} />
+      {rowCells(columns, entry, props.mergeSpans).map(({ column, colSpan, rowSpan }) => (
+        <Cell key={column.key} column={column} entry={entry} colSpan={colSpan} rowSpan={rowSpan} mergedLast={rowSpan > 1 && position + rowSpan === props.lastLine} />
       ))}
     </tr>
   );
 }
 
 /**
- * A data row, followed by its `tr.btt-detail-row` while expanded: one cell spanning every
- * column (toggle and selection columns included). Not a `btt-row`, so it is never counted,
- * striped or selected as data.
+ * A data row, preceded by its group heading when it opens a group, and followed by its
+ * `tr.btt-detail-row` while expanded: one cell spanning every column (toggle and selection
+ * columns included). Neither is a `btt-row`, so they are never counted, striped or selected as data.
  */
 function Row<R>(props: RowProps<R>) {
-  const { entry, renderDetail } = props;
+  const { entry, renderDetail, groupContext, renderGroupHeader } = props;
   const detailId = detailRowId(props.detailIdPrefix ?? '', entry.id);
   const colSpan = props.columns.length + leadingCount(props);
+  const headingIndex = props.position + (props.headingsUpTo ?? 0) + props.headerRows;
   return (
     <>
+      {props.groupStart && groupContext && renderGroupHeader && (
+        <GroupRow context={groupContext} render={renderGroupHeader} className={props.groupRowClassName} rowIndex={headingIndex} colSpan={colSpan} />
+      )}
       <DataRow {...props} detailId={detailId} />
       {renderDetail && props.expanded && (
         <tr className="btt-detail-row" id={detailId}>
@@ -204,7 +231,36 @@ export type TableBodyProps<R> = RowCallbacks<R> & {
   expansion?: RowExpansion<R>;
   /** Whether the leading detail toggle column is shown. Default: present with expansion. */
   expandable?: boolean;
+  /** Group heading rows: where they sit, their content and their extra class. */
+  grouping?: BodyGrouping<R>;
+  /** Merge equal values of the `mergeRows` columns into one cell. Only when not virtualized. */
+  mergeRows?: boolean;
 };
+
+type MergePlanInput<R> = Pick<TableBodyProps<R>, 'entries' | 'columns' | 'grouping' | 'expansion' | 'mergeRows'>;
+
+/**
+ * The `rowSpan` plan of each entry; undefined unless `mergeRows`. Runs break where a group
+ * starts and after a row whose detail row is open.
+ */
+function useMergePlan<R>({ entries, columns, grouping, expansion, mergeRows }: MergePlanInput<R>): string[] | undefined {
+  const starts = grouping?.layout.starts;
+  const isExpanded = expansion?.isExpanded;
+  return useMemo(() => {
+    if (!mergeRows) return undefined;
+    const breakBefore = (p: number) => Boolean(starts?.has(p) || isExpanded?.(entries[p - 1].id));
+    return planMergeSpans(entries, columns, breakBefore);
+  }, [mergeRows, entries, columns, starts, isExpanded]);
+}
+
+/** The group heading props of the row at `position`; a context only where a group starts. */
+function groupProps<R>(grouping: TableBodyProps<R>['grouping'], position: number): RowGroupProps<R> {
+  if (!grouping) return {};
+  const { layout, render, className } = grouping;
+  const groupStart = layout.starts.has(position);
+  const groupContext = groupStart ? layout.heading(position) : undefined;
+  return { groupStart, headingsUpTo: layout.headingsUpTo[position], groupContext, renderGroupHeader: render, groupRowClassName: className };
+}
 
 /** The detail props of one row, each one compared by the row memo. */
 function detailProps<R>(expansion: RowExpansion<R> | undefined, id: RowId): RowDetailProps<R> {
@@ -249,6 +305,12 @@ function EmptyBody({ loading, colSpan, skeletonRows, emptyMessage, className }: 
   );
 }
 
+/** The entry count, or -1 while the last entry's detail row is open (it is then the last line). */
+function lastLineOf<R>(entries: readonly RowEntry<R>[], expansion: RowExpansion<R> | undefined): number {
+  const last = entries[entries.length - 1];
+  return expansion?.isExpanded(last.id) ? -1 : entries.length;
+}
+
 /** Stands in for unmounted rows: one cell spanning every column, no widths, hidden from assistive technology. */
 function Spacer({ height, colSpan }: { height: number; colSpan: number }) {
   if (height <= 0) return null;
@@ -261,17 +323,21 @@ function Spacer({ height, colSpan }: { height: number; colSpan: number }) {
 
 /**
  * The `<tbody>`: one memoized row per mounted entry, keyed by row id, between the spacers
- * of `range`, or the empty message. An expanded row brings its detail row right after it. Driven by a list of
+ * of `range`, or the empty message. An expanded row brings its detail row right after it, and a row
+ * opening a group (`grouping`) its heading row right before it. Driven by a list of
  * `RowEntry`, whatever the data source. While loading with no rows it draws
  * `skeletonRows` placeholder rows instead of the empty message.
  */
 export function TableBody<R>(props: TableBodyProps<R>) {
-  const { entries, columns, selectable, loading, emptyMessage, range, selection, headerRows = 1, className, skeletonRows = 0, expansion, expandable = expansion !== undefined, ...callbacks } = props;
+  const { entries, columns, selectable, loading, emptyMessage, range, selection, headerRows = 1, className, skeletonRows = 0, expansion, expandable = expansion !== undefined, grouping, mergeRows, ...callbacks } = props;
+  const plan = useMergePlan({ entries, columns, grouping, expansion, mergeRows });
   const colSpan = columns.length + leadingCount({ selectable, expandable });
   if (entries.length === 0) {
     return <EmptyBody loading={loading} colSpan={colSpan} skeletonRows={skeletonRows} emptyMessage={emptyMessage} className={className} />;
   }
   const { start = 0, end = entries.length, padTop = 0, padBottom = 0 } = range ?? {};
+  /** Only merged cells read it: without a plan it would re-render every row on each last-row toggle. */
+  const lastLine = lastLineOf(entries, expansion);
   return (
     <tbody className={className}>
       <Spacer height={padTop} colSpan={colSpan} />
@@ -288,6 +354,9 @@ export function TableBody<R>(props: TableBodyProps<R>) {
           onToggleRow={selection?.toggleRow}
           selectRowLabel={selection?.label}
           {...detailProps(expansion, entry.id)}
+          {...groupProps(grouping, start + offset)}
+          mergeSpans={plan?.[start + offset]}
+          lastLine={plan ? lastLine : undefined}
           {...callbacks}
         />
       ))}

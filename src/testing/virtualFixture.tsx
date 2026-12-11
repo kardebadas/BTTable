@@ -21,9 +21,10 @@ export const serverRows = (first: number, count: number): ServerRow[] => makeRow
 
 /**
  * Fake geometry: row heights by id (unknown → 0, i.e. unmeasurable), the height of every
- * detail row (`tr.btt-detail-row`), the viewport height, scroll positions.
+ * detail row (`tr.btt-detail-row`), the height of every group heading (`tr.btt-group-row`),
+ * the viewport height, scroll positions.
  */
-export const geometry = { heights: new Map<number, number>(), detailHeight: 0, viewport: 200, scrollTops: new WeakMap<Element, number>() };
+export const geometry = { heights: new Map<number, number>(), detailHeight: 0, groupHeight: 0, viewport: 200, scrollTops: new WeakMap<Element, number>() };
 /** Animation frame callbacks queued by the table, run by `scrollTo`. */
 export const frames: FrameRequestCallback[] = [];
 
@@ -51,6 +52,7 @@ function mockGeometry() {
     let height = id === undefined ? 0 : (geometry.heights.get(Number(id)) ?? 0);
     if (this.classList.contains('btt-scroll')) height = geometry.viewport;
     if (this.classList.contains('btt-detail-row')) height = geometry.detailHeight;
+    if (this.classList.contains('btt-group-row')) height = geometry.groupHeight;
     return { height, width: 100, top: 0, left: 0, bottom: height, right: 100, x: 0, y: 0, toJSON: () => ({}) };
   });
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
@@ -69,6 +71,7 @@ export function installFakeGeometry(): void {
   beforeEach(() => {
     geometry.heights.clear();
     geometry.detailHeight = 0;
+    geometry.groupHeight = 0;
     geometry.viewport = 200;
     frames.length = 0;
     MockResizeObserver.instances = [];

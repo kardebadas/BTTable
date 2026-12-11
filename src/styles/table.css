@@ -147,7 +147,7 @@
 }
 
 /* Only the colour of the last line goes, so the row keeps its measured height. */
-:where(.btt-table tbody tr:last-child > td) {
+:where(.btt-table tbody tr:last-child > td, .btt-table tbody tr:last-child > .btt-cell, .btt-cell--merged-last) {
   border-bottom-color: transparent;
 }
 
@@ -256,6 +256,14 @@
   border-bottom: 1px solid var(--btt-border);
 }
 
+/* Group heading rows (`groupBy` + `renderGroupHeader`; never .btt-row) */
+:where(.btt-group-cell) {
+  font-weight: 600;
+  text-align: left;
+  background-color: var(--btt-surface);
+  border-bottom: 1px solid var(--btt-border-strong);
+}
+
 /* Every-row export (fetchAllRows): the busy button and the status line */
 
 .btt-export[aria-busy='true'] {
@@ -307,4 +315,15 @@ td.btt-error {
   font-weight: 600;
   background-color: var(--btt-surface);
   border-top: 2px solid var(--btt-border-strong);
+}
+
+/* Merged row cells (`mergeRows`) and row header cells (`rowHeader`). */
+:where(.btt-cell--merged) {
+  vertical-align: top;
+  background-color: var(--btt-bg);
+}
+
+:where(.btt-cell--row-header) {
+  font-weight: 600;
+  text-align: left;
 }

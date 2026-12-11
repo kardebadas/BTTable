@@ -24,6 +24,8 @@ export type UseVirtualRowsInput<R> = {
   scrollRef: RefObject<HTMLElement | null>;
   /** Rows whose detail row is open: a row that opens or closes has a new height to measure. */
   expandedIds?: readonly RowId[];
+  /** Rows that open a group heading, measured with it as one unit: a row that starts or stops opening one has a new height to measure. */
+  groupStartIds?: readonly RowId[];
 };
 
 const TOP: ScrollPos = { top: 0, delta: 0 };
@@ -96,7 +98,7 @@ function useShared<R>(scrollRef: RefObject<HTMLElement | null>, cache: Heights, 
 /**
  * Row virtualization for the scroll container in `scrollRef`: which entries to mount and
  * the spacer heights around them, plus their offsets. Row heights are measured (one
- * `ResizeObserver`, cached by row id; a data row and its detail row count as one unit) and
+ * `ResizeObserver`, cached by row id; a data row with its group heading and its detail row counts as one unit) and
  * stand in for `estimatedRowHeight` once known, in a tree updated in O(log n) per row. The
  * first visible row stays put when heights above it change, the last one while the view is
  * at the bottom; the scroll position resets to the top when `viewKey` changes. Rows taller
@@ -119,7 +121,7 @@ export function useVirtualRows<R>(input: UseVirtualRowsInput<R>): VirtualRows {
   useDragRelease(enabled, shared);
   useEndKey(enabled, shared);
   const observer = useResizeObserver(enabled, shared);
-  const commit = { enabled, entries, estimate, tree, start: window.start, observer, expandedIds: input.expandedIds ?? NO_IDS };
+  const commit = { enabled, entries, estimate, tree, start: window.start, observer, expandedIds: input.expandedIds ?? NO_IDS, groupStartIds: input.groupStartIds ?? NO_IDS };
   useMeasureAfterCommit(commit, shared);
   const jumpTo = useCallback((top: number) => jumpToTop(shared, top), [shared]);
   return { range: window, offsets: tree, jumpTo };

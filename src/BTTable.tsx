@@ -9,13 +9,14 @@ import { TableHead } from './components/TableHead';
 import { buildExportData } from './core/export';
 import { hasBands } from './core/headerGroups';
 import { getCounter } from './core/pagination';
-import type { FetchRows, Query, SortState } from './core/types';
+import type { Column, FetchRows, Query, SortState } from './core/types';
 import { ownRowId } from './core/values';
 import { shouldVirtualize } from './core/virtual';
 import { indexOfId, type RowEntry, type RowId, type RowSource } from './hooks/rowModel';
 import { type ClientTable as ClientTableModel, useClientTable } from './hooks/useClientTable';
 import type { Expansion } from './hooks/useExpansion';
 import { allRowsExport } from './hooks/useExportRunner';
+import { type BodyGrouping, headingCount, useGroupLayout, useGroupStartIds } from './hooks/useGroupLayout';
 import { useManualTable } from './hooks/useManualTable';
 import type { PagedTable } from './hooks/usePagedTable';
 import { useServerTable } from './hooks/useServerTable';
@@ -40,6 +41,8 @@ type ViewProps<R> = ContentProps<R> & {
   findPage?: (id: RowId) => number | null;
   /** The expanded detail rows (`renderDetail`). */
   expansion?: Expansion;
+  /** Rows the group headings cover: client mode's filtered rows; default `entries`. */
+  groupScope?: readonly RowEntry<R>[];
 };
 
 /** The status strip keeps one line of height, so loading never shifts the table. */
@@ -82,19 +85,20 @@ function rowEstimate(estimatedRowHeight: number | undefined): number {
 }
 
 /** Virtualization per the `maxHeight` / `virtualize` / `virtualizeThreshold` / `estimatedRowHeight` props. */
-function useTableVirtualization<R>(props: ViewProps<R>) {
+function useTableVirtualization<R>(props: ViewProps<R>, grouping: BodyGrouping<R> | undefined) {
   const { entries, viewKey, maxHeight = 600, virtualize = 'auto', virtualizeThreshold = 100 } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
   const enabled = shouldVirtualize({ virtualize, maxHeight, rowCount: entries.length, threshold: virtualizeThreshold });
   const estimatedRowHeight = rowEstimate(props.estimatedRowHeight);
-  const virtual = useVirtualRows({ entries, viewKey, enabled, estimatedRowHeight, scrollRef, expandedIds: props.expansion?.expandedIds });
+  const groupStartIds = useGroupStartIds(entries, grouping);
+  const virtual = useVirtualRows({ entries, viewKey, enabled, estimatedRowHeight, scrollRef, expandedIds: props.expansion?.expandedIds, groupStartIds });
   return { scrollRef, enabled, virtual, maxHeight };
 }
 
 type ScrollParts<R> = ReturnType<typeof useTableVirtualization<R>> & { lifecycle: RowLifecycle<R> };
 
 /** The `ref` handle of the table, over the scroll area, the rows on screen and the controls. */
-function useScrollHandle<R>(props: ViewProps<R>, { scrollRef, enabled, virtual, maxHeight, lifecycle }: ScrollParts<R>, expandable: boolean): void {
+function useScrollHandle<R>(props: ViewProps<R>, { scrollRef, enabled, virtual, maxHeight, lifecycle }: ScrollParts<R>): void {
   const { controls } = props;
   const noop = () => {};
   useTableHandle(props.handleRef, {
@@ -103,8 +107,6 @@ function useScrollHandle<R>(props: ViewProps<R>, { scrollRef, enabled, virtual, 
     entries: props.entries,
     viewKey: props.viewKey,
     columns: props.columns,
-    selectable: Boolean(props.selectable),
-    expandable,
     elements: lifecycle.elements,
     virtual: { enabled, offsets: virtual.offsets, jumpTo: virtual.jumpTo },
     page: controls?.page ?? 1,
@@ -170,15 +172,22 @@ function tableParts<R>(props: ViewProps<R>, range: ReturnType<typeof useVirtualR
   return { head, body, headerRows };
 }
 
+/** Whether the body merges `mergeRows` cells: never while virtualized, else when a shown column asks. */
+function mergesRows<R>(columns: readonly Column<R>[], virtualized: boolean): boolean {
+  return !virtualized && columns.some((column) => column.mergeRows === true);
+}
+
 /** The scroll container and the table: fixed layout, sticky header (unless hidden), rows virtualized when on. */
 function TableScroll<R>(props: ViewProps<R>) {
   const { columns, entries, selectable = false, loading = false, showTableHeader = true } = props;
-  const scroll = useTableVirtualization(props);
+  const grouping = useGroupLayout(props);
+  const scroll = useTableVirtualization(props, grouping);
   const { scrollRef, enabled, maxHeight } = scroll;
   const lifecycle = useRowLifecycle(props);
   const expandable = Boolean(props.renderDetail) && props.expandToggle !== false;
-  useScrollHandle(props, { ...scroll, lifecycle }, expandable);
+  useScrollHandle(props, { ...scroll, lifecycle });
   const { head, body, headerRows } = tableParts(props, scroll.virtual.range, useId(), expandable);
+  const bodyRows = entries.length + headingCount(grouping);
   const footerRows = props.footer?.length ? 1 : 0;
   // Collapsed borders: no border-spacing between rows, so rows sit exactly at their measured offsets.
   const tableStyle = { tableLayout: 'fixed', borderCollapse: 'collapse', width: '100%', minWidth: tableMinWidth(columns, selectable, expandable) } as const;
@@ -187,14 +196,14 @@ function TableScroll<R>(props: ViewProps<R>) {
   const scrollStyle = { overflow: 'auto', scrollbarGutter: 'stable', maxHeight: toCssSize(maxHeight), overflowAnchor: enabled ? 'none' : undefined } as const;
   return (
     <div className="btt-scroll" style={scrollStyle} ref={scrollRef}>
-      <table className={cx('btt-table', props.tableClassName)} style={tableStyle} aria-busy={loading} aria-rowcount={entries.length + headerRows + footerRows}>
+      <table className={cx('btt-table', props.tableClassName)} style={tableStyle} aria-busy={loading} aria-rowcount={bodyRows + headerRows + footerRows}>
         {props.caption !== undefined && <caption className="btt-caption">{props.caption}</caption>}
         <ColGroup columns={columns} selectable={selectable} expandable={expandable} headerGroups={props.headerGroups} />
         {showTableHeader && <TableHead {...head} />}
         <ErrorBoundary fallback={bodyFallback(props, expandable)} onError={props.onError} resetKey={entries}>
-          <TableBody {...body} className={props.tbodyClassName} rowClassName={props.rowClassName} rowProps={props.rowProps} rowTone={props.rowTone} lifecycle={lifecycle} />
+          <TableBody {...body} className={props.tbodyClassName} rowClassName={props.rowClassName} rowProps={props.rowProps} rowTone={props.rowTone} lifecycle={lifecycle} grouping={grouping} mergeRows={mergesRows(columns, enabled)} />
         </ErrorBoundary>
-        <TableFooter cells={props.footer} leading={leadingCount({ selectable, expandable })} rowIndex={entries.length + headerRows + 1} className={props.tfootClassName} />
+        <TableFooter cells={props.footer} leading={leadingCount({ selectable, expandable })} rowIndex={bodyRows + headerRows + 1} className={props.tfootClassName} />
       </table>
     </div>
   );
@@ -210,6 +219,8 @@ function SelectionBar<R>({ controls, selectable, renderSelectionBar }: ViewProps
 
 function TableView<R>(props: ViewProps<R>) {
   const { controls } = props;
+  useWarnOnce(Boolean(props.groupBy) && !props.renderGroupHeader, 'BTTable: groupBy needs renderGroupHeader; no group headings are shown.');
+  useWarnOnce(Boolean(props.renderGroupHeader) && !props.groupBy, 'BTTable: renderGroupHeader needs groupBy; no group headings are shown.');
   const loading = props.loading ?? false;
   return (
     <>
@@ -243,12 +254,13 @@ function clientPageOf<R>(table: ClientTableModel<R>, paginated: boolean, id: Row
   return paginated ? Math.floor(index / table.pageSize) + 1 : 1;
 }
 
+/** Client mode; grouping is on only when both `groupBy` and `renderGroupHeader` are given. */
 function ClientTable<R>(props: ContentProps<R> & { rows: RowSource<R> }) {
-  const table = useClientTable(props);
+  const table = useClientTable({ ...props, groupBy: props.renderGroupHeader ? props.groupBy : undefined });
   useRowWarnings(props.rows, table.entries, props.getRowId);
   const controls = clientControls(table, props);
   const findPage = (id: RowId) => clientPageOf(table, props.pagination !== false, id);
-  const view = { entries: table.pageRows, viewKey: table.viewKey, sort: table.sort, onSort: table.toggleSort, findPage, expansion: table.expansion };
+  const view = { entries: table.pageRows, groupScope: table.filteredRows, viewKey: table.viewKey, sort: table.sort, onSort: table.toggleSort, findPage, expansion: table.expansion };
   return <TableView {...props} {...view} controls={controls} />;
 }
 
