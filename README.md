@@ -19,6 +19,7 @@ mounted.
 - [Quick start](#quick-start)
 - [Columns](#columns)
 - [Header groups and footer](#header-groups-and-footer)
+- [Group headings and merged cells](#group-headings-and-merged-cells)
 - [Rows and ids](#rows-and-ids)
 - [Table props](#table-props)
 - [Filters](#filters)
@@ -160,6 +161,9 @@ type Column<R> = {
   onCellClick?: (event: MouseEvent<HTMLTableCellElement>, ctx: CellContext<R>) => void;
   onCellChange?: (event: FormEvent<HTMLTableCellElement>, ctx: CellContext<R>) => void;
   onCellBlur?: (event: FocusEvent<HTMLTableCellElement>, ctx: CellContext<R>) => void;
+  rowHeader?: boolean;
+  mergeRows?: boolean;
+  colSpan?: (row: R, index: number) => number | undefined;
 };
 
 type CellContext<R> = { row: R; value: unknown; rowIndex: number; rowId: string | number; column: Column<R> };
@@ -189,6 +193,9 @@ type CellContext<R> = { row: R; value: unknown; rowIndex: number; rowId: string 
 | `onCellClick` | none | `(event, ctx) => void` on a click in a body cell of the column; `ctx` is the `CellContext` (with `rowId`). |
 | `onCellChange` | none | `(event, ctx) => void` on a change event bubbling from an input inside the cell (`event.target` is the input). |
 | `onCellBlur` | none | `(event, ctx) => void` on a blur bubbling from an element inside the cell. |
+| `rowHeader` | `false` | Body cells render as `<th scope="row">` (class `btt-cell--row-header`), merged or not. |
+| `mergeRows` | `false` | Consecutive rows with an equal value share one cell (`rowSpan`). Ignored while the table virtualizes. See [Merged row cells](#merged-row-cells). |
+| `colSpan` | none | `(row, index) => number \| undefined`: how many columns this row's cell spans (`index`: the row's index in `rows`). See [Column spans](#column-spans). |
 
 The cell handlers sit on the `<td>`; clicks on the selection checkbox never reach them.
 They come from `columns`, so keep the columns stable and rows stay memoized.
@@ -250,9 +257,88 @@ const footer: FooterCell[] = [
 Footer cells use the `btt-cell btt-footer-cell` classes (lead cells `btt-footer-lead`) with
 zero-specificity styles, so your `className` wins.
 
-Not supported yet: merged cells inside the body (`rowSpan`/`colSpan` across data rows) and
-group heading rows between data rows. Both break when rows are sorted, filtered, paged or
-virtualized.
+## Group headings and merged cells
+
+Three opt-in ways to give the body structure: section heading rows, cells merged down the rows
+that share a value, and cells spanning several columns of one row. Column widths still come
+only from `columns`.
+
+### Group headings
+
+`groupBy` gives each row a group key and `renderGroupHeader` the content of the full-width
+heading row that opens each group. Grouping is on only when both are given; `groupBy` alone
+shows no headings (with a development warning). Keys compare as text, so `1` and `'1'` are
+one group. Keep both functions stable (module level or `useCallback`).
+
+```tsx
+const groupByStatus = (row: Task) => row.status;
+const renderHeading = ({ groupKey, rows }: GroupHeaderContext<Task>) => `${groupKey} (${rows.length})`;
+
+<BTTable columns={columns} rows={tasks} groupBy={groupByStatus} renderGroupHeader={renderHeading} groupRowClassName="section" />;
+```
+
+- **Client mode:** groups come in the order their key first appears in `rows`; search, filters
+  and sort act inside each group, and paging runs over the grouped order. A group with no row
+  left after filtering shows nothing. The context's `rows` is the whole filtered group (not
+  just the page), so `rows.length` is its count. `filteredRows` (`onStateChange`) and export
+  follow the grouped order; exports carry no heading rows.
+- **Server and manual mode:** the server orders the rows; a heading appears wherever the key
+  changes between adjacent rows of the page. The context's `rows` is that page's rows of the key.
+- A group that continues on the next page repeats its heading at the top of that page.
+- The heading is `<tr class="btt-group-row"><th class="btt-group-cell" scope="rowgroup">`,
+  spanning every column (selection and toggle columns included). It is not a data row: never
+  striped, selected or passed to row callbacks, and striping keeps counting data rows only.
+  Headings count in `aria-rowcount` and `aria-rowindex`.
+- Virtualized, a heading is measured together with its group's first row (as an open detail
+  row is), so grouping works at any size. `scrollToRow(id)` with `align: 'start'` on a row that
+  opens a group brings its heading into view too.
+- Switching `groupBy` keeps the current page and scroll (a function cannot tell the table the
+  view changed). To start over, set `page` (the scroll resets only when the number changes) or
+  change `resetKey` (which also resets search and filters).
+
+### Merged row cells
+
+`mergeRows` on a column makes consecutive rows with an equal value share one cell
+(`rowSpan`, class `btt-cell--merged`). The cell renders with the first row of its run (its
+`CellContext` is that row's). `rowHeader` renders the column's cells as `<th scope="row">`,
+merged or not; each option works alone.
+
+```tsx
+const columns: Column<Sale>[] = [
+  { key: 'region', header: 'Region', rowHeader: true, mergeRows: true },
+  { key: 'team', header: 'Team', mergeRows: true },
+  { key: 'month', header: 'Month' },
+  { key: 'units', header: 'Units', align: 'right' },
+];
+```
+
+- **Equality** is the column's sort equality on its `value`, so `'a1'`/`'a01'`, `'Café'`/`'cafe'`
+  and `1`/`'1'` merge. Give the column a `value` to tighten it. Blank values (empty text, `null`, `NaN`, an invalid
+  date) never merge, nor do objects, arrays or React elements.
+- **A run breaks** (the next row starts a new cell) at each page's first row, at a group
+  heading, after an open detail row, on an unequal value, and wherever a `mergeRows` column
+  further left breaks (merges nest left to right).
+- **Virtualized:** merging is ignored while the table virtualizes; every row renders its own
+  cell. Keep merged tables paged below `virtualizeThreshold`, or pass `virtualize={false}`.
+
+### Column spans
+
+`colSpan` on a column returns how many columns that row's cell spans; the next shown columns
+render no cell for that row. The result is floored; below 2, non-finite or `undefined` means
+no span.
+
+```tsx
+const columns: Column<Task>[] = [
+  { key: 'name', header: 'Name' },
+  { key: 'status', header: 'Status', colSpan: (row) => (row.status === 'Blocked' ? 3 : undefined) },
+  { key: 'owner', header: 'Owner' },
+  { key: 'due', header: 'Due' },
+];
+```
+
+- A span stops at the last column and before any `mergeRows` column; `colSpan` on a
+  `mergeRows` column is ignored. Selection and toggle cells are never covered.
+- Spans stay inside one row, so they work in every mode and while virtualized.
 
 ## Rows and ids
 
@@ -420,6 +506,9 @@ manual mode they export the current page only, unless `fetchAllRows` is given (s
 | `headerGroups` | – | Band row above the leaf headers: `{ key, header, columns, className? }[]`. See [Header groups and footer](#header-groups-and-footer). |
 | `footer` | – | Static footer row: `{ content, colSpan?, className? }[]`. See [Header groups and footer](#header-groups-and-footer). |
 | `tfootClassName` | – | Extra class on the `<tfoot>` (after `btt-tfoot`). |
+| `groupBy` | – | `(row) => string \| number`: the group key of a row. Works with `renderGroupHeader`. Keep it stable. See [Group headings](#group-headings). |
+| `renderGroupHeader` | – | `({ groupKey, rows }) => node`: content of each group heading row. Works with `groupBy`. Keep it stable. |
+| `groupRowClassName` | – | Extra class on each group heading row (after `btt-group-row`). |
 | `labels` | English | Partial override of every UI string; see [Labels](#labels-i18n). |
 | `locale` | runtime locale | Locale of the counter and page-count numbers (e.g. `'en-US'`). Pass a fixed one when server rendering; see [Server-side rendering](#server-side-rendering). |
 | `onError` | – | `(error, info) => void` when a render error is caught by the table's error boundary, or when `fetchAllRows` fails (`info.componentStack` is then empty). |
@@ -844,7 +933,7 @@ carry a time of day), everything else becomes its display text, never a React no
 - A data row and its open detail row (`renderDetail`) are measured as one unit.
 
 **Keep these props stable** (module-level constants, `useMemo` or `useCallback`):
-`columns`, `rows`, `getRowId`, `rowClassName`, `rowProps`, `rowTone`, `renderDetail`. Rows are memoized on their
+`columns`, `rows`, `getRowId`, `rowClassName`, `rowProps`, `rowTone`, `renderDetail`, `groupBy`, `renderGroupHeader`. Rows are memoized on their
 identity: a new `columns` array or callback re-renders every row, and a new `rows` array or
 `getRowId` re-filters, re-sorts and re-derives the whole list on every parent render.
 Stable is not mutable: edit rows by passing a new `rows` array, never in place (see `rows`
@@ -1055,7 +1144,7 @@ error tints (without them, no tint).
 Besides `BTTable` and its types (`BTTableProps`, `BTTableClientProps`, `BTTableServerProps`,
 `BTTableCommonProps`, `SelectionBarContext`, `Column`, `CellContext`, `FilterSpec`,
 `FilterState`, `FilterValue`, `FilterType`, `FilterRowsInput`, `QueryState`, `Option`, `TextOp`, `NumberOp`, `DateOp`, `SortState`, `Query`,
-`FetchResult`, `FetchRows`, `FetchAllRows`, `ExportQuery`, `ExportData`, `DetailContext`, `HeaderGroup`, `FooterCell`, `RowId`, `RowSource`, `CellHandler`, `RowAttributes`, `ClientTableState`,
+`FetchResult`, `FetchRows`, `FetchAllRows`, `ExportQuery`, `ExportData`, `DetailContext`, `HeaderGroup`, `FooterCell`, `GroupHeaderContext`, `RowId`, `RowSource`, `CellHandler`, `RowAttributes`, `ClientTableState`,
 `BTTableHandle`, `RowAlign`, `RowTone`, `RowMount`, `RowUnmount`,
 `BTTableLabels`, `VirtualizeMode`), the package exports `DEFAULT_LABELS` and the helpers it
 uses itself:
