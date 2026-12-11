@@ -55,6 +55,7 @@ describe('groupLayout', () => {
     const numeric = entries(['x', 1], ['y', '1']);
     const layout = groupLayout(numeric, numeric, byKey);
     expect(layout.headings).toBe(1);
+    expect(layout.heading(0).groupKey).toBe(1);
     expect(layout.heading(1)).toEqual({ groupKey: '1', rows: [numeric[0].row, numeric[1].row] });
   });
 
@@ -64,11 +65,11 @@ describe('groupLayout', () => {
     expect(layout.headings).toBe(0);
     expect(layout.headingsUpTo.length).toBe(0);
   });
-});
 
-it('gives a stable empty group for a displayed key missing from the scope', () => {
-  const displayed = entries(['q', 'q']);
-  const layout = groupLayout(displayed, [], byKey);
-  expect(layout.heading(0).rows).toEqual([]);
-  expect(layout.heading(0).rows).toBe(layout.heading(0).rows);
+  it('gives a stable empty group for a displayed key missing from the scope', () => {
+    const displayed = entries(['q', 'q']);
+    const layout = groupLayout(displayed, [], byKey);
+    expect(layout.heading(0).rows).toEqual([]);
+    expect(layout.heading(0).rows).toBe(layout.heading(0).rows);
+  });
 });
