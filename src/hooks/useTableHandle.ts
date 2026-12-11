@@ -115,10 +115,15 @@ function focusCellElement(cell: HTMLTableCellElement | null): void {
   cell.focus();
 }
 
+/** The element the page scrolls into view: the group heading the row opens for 'start', else the row. */
+function pageTarget(row: HTMLElement, align: RowAlign): Element {
+  return (align === 'start' && groupRowOf(row)) || row;
+}
+
 /** Scrolls the mounted row to its alignment, then focuses the requested cell. */
 function reveal<R>(input: HandleInput<R>, row: HTMLTableRowElement, request: ScrollRequest): void {
   const scroller = input.scrollRef.current;
-  if (input.pageScroll) row.scrollIntoView?.({ block: request.align });
+  if (input.pageScroll) pageTarget(row, request.align).scrollIntoView?.({ block: request.align });
   else if (scroller) scroller.scrollTop += alignDelta(scroller, row, request.align);
   if (request.focusKey !== undefined) focusCellElement(cellOf(input, row, request.focusKey));
 }

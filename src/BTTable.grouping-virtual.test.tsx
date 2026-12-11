@@ -1,6 +1,6 @@
 import { createRef } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BTTable } from './BTTable';
 import type { BTTableClientProps } from './BTTableProps';
 import type { Column } from './core/types';
@@ -12,6 +12,7 @@ import {
   MockResizeObserver,
   mountedIds,
   range,
+  makeRows,
   type Row,
   rowElement,
   rowProps,
@@ -39,6 +40,11 @@ function setup(props: Partial<BTTableClientProps<Row>> = {}) {
 
 const TOTAL = 1000 * 40 + 100 * 30;
 const unitOf = (id: number) => (id % 10 === 0 ? 70 : 40);
+
+/** Gives one element a fixed box, over the fake geometry. */
+function place(element: HTMLElement, top: number, height: number) {
+  element.getBoundingClientRect = () => ({ top, bottom: top + height, height }) as DOMRect;
+}
 
 /** Content height: both spacers plus the measured units of the mounted rows. */
 function contentHeight(container: HTMLElement): number {
@@ -102,10 +108,30 @@ describe('virtualized group headings', () => {
     const { container, handle } = setup();
     const row = rowElement(container, 10);
     const group = row.previousElementSibling as HTMLElement;
-    const place = (element: HTMLElement, top: number, height: number) => {
-      element.getBoundingClientRect = () => ({ top, bottom: top + height, height }) as DOMRect;
-    };
     place(group, 400, 30);
+    place(row, 430, 40);
+    handle().scrollToRow(10);
+    expect(geometry.scrollTops.get(scroller(container))).toBe(400);
+  });
+
+  it.each([
+    ['start', 'heading'],
+    ['end', 'row'],
+  ] as const)('scrollToRow without virtualization, page scroll, align %s brings the %s into view', (align, target) => {
+    const { container, handle } = setup({ rows: ROWS_1000.slice(0, 30), maxHeight: 'none' });
+    const row = rowElement(container, 10);
+    const into = vi.fn();
+    row.scrollIntoView = into;
+    (row.previousElementSibling as HTMLElement).scrollIntoView = into;
+    handle().scrollToRow(10, { align });
+    expect(into).toHaveBeenCalledWith({ block: align });
+    expect(into.mock.contexts[0]).toBe(target === 'heading' ? row.previousElementSibling : row);
+  });
+
+  it('scrollToRow with virtualization off aligns the heading with the top', () => {
+    const { container, handle } = setup({ virtualize: false });
+    const row = rowElement(container, 10);
+    place(row.previousElementSibling as HTMLElement, 400, 30);
     place(row, 430, 40);
     handle().scrollToRow(10);
     expect(geometry.scrollTops.get(scroller(container))).toBe(400);
@@ -121,6 +147,17 @@ describe('virtualized group headings', () => {
     expect(ids.slice(0, 3)).toEqual([9, 8, 7]);
     expect(ids).not.toContain(500);
     expect(parseFloat(spacers(container).bottom ?? '0')).toBe((1000 - ids.length) * 40);
+  });
+
+  it('keep following the bottom when appended rows open a new group', () => {
+    const { container, rerender } = setup();
+    scrollTo(container, TOTAL);
+    expect(mountedIds(container).at(-1)).toBe(999);
+    const more = makeRows(1100);
+    for (const id of range(1000, 1100)) geometry.heights.set(id, 40);
+    rerender(<BTTable columns={COLUMNS} rows={more} pagination={false} rowProps={rowProps} groupBy={byTen} renderGroupHeader={heading} />);
+    expect(mountedIds(container).at(-1)).toBe(1099);
+    expect(spacers(container).bottom).toBeNull();
   });
 
   it('do not merge cells while virtualized', () => {

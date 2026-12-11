@@ -98,14 +98,18 @@ function resetHeights<R>(cache: Heights, live: Live<R>, toggled: readonly RowId[
   return reset;
 }
 
-/** What changed: elements to measure, rows whose detail row toggled, or `force` to re-place the view anyway. */
-export type Measurement = { elements: Iterable<Element>; toggled?: readonly RowId[]; force?: boolean };
+/**
+ * What changed: elements to measure, rows whose detail row toggled, rows that started or
+ * stopped opening a group (`regrouped`: new heights, but the bottom stays pinned), or
+ * `force` to re-place the view anyway.
+ */
+export type Measurement = { elements: Iterable<Element>; toggled?: readonly RowId[]; regrouped?: readonly RowId[]; force?: boolean };
 
 /**
  * Stores new row heights and keeps the first visible row where it is on screen (or the
  * bottom in view when the view is at the bottom). Each change costs O(log n).
  */
-export function applyMeasurements<R>(shared: Shared<R>, { elements, toggled = [], force = false }: Measurement): void {
+export function applyMeasurements<R>(shared: Shared<R>, { elements, toggled = [], regrouped = [], force = false }: Measurement): void {
   const scroller = shared.scrollRef.current;
   if (!scroller) return;
   shared.setters.setViewport(scroller.clientHeight);
@@ -116,7 +120,7 @@ export function applyMeasurements<R>(shared: Shared<R>, { elements, toggled = []
   const anchorTop = tree.offset(anchor);
   // A detail row the user opened or closed grows or shrinks the view around that row: keep it in place, not the bottom.
   if (toggled.length > 0) live.pinned = false;
-  const reset = resetHeights(shared.cache, live, toggled);
+  const reset = resetHeights(shared.cache, live, toggled.concat(regrouped));
   const stored = storeHeights(shared.cache, live, measure(live, elements));
   if (!stored && !reset && !force) return;
   placeView(shared, scroller, { top: pos.top + tree.offset(anchor) - anchorTop, rendered });
@@ -170,13 +174,16 @@ function observeRows(observer: ResizeObserver | null, scroller: HTMLElement, row
   rows.forEach((row) => unitRows(row).forEach((element) => observer.observe(element)));
 }
 
+/** Rows whose unit changed since the last commit: detail row opened or closed, group heading gained or lost. */
+type UnitChanges = { toggled: RowId[]; regrouped: RowId[] };
+
 /** Returns, once per commit, the rows whose unit gained or lost a detail row or a group heading since the last call. */
-function useUnitChanges(expandedIds: readonly RowId[], groupStartIds: readonly RowId[]): () => RowId[] {
+function useUnitChanges(expandedIds: readonly RowId[], groupStartIds: readonly RowId[]): () => UnitChanges {
   const before = useRef({ expandedIds, groupStartIds });
   return () => {
     const last = before.current;
     before.current = { expandedIds, groupStartIds };
-    return toggledIds(last.expandedIds, expandedIds).concat(toggledIds(last.groupStartIds, groupStartIds));
+    return { toggled: toggledIds(last.expandedIds, expandedIds), regrouped: toggledIds(last.groupStartIds, groupStartIds) };
   };
 }
 
@@ -188,9 +195,9 @@ export function useMeasureAfterCommit<R>({ enabled, observer, expandedIds, group
   const unitChanges = useUnitChanges(expandedIds, groupStartIds);
   useBrowserLayoutEffect(() => {
     const scroller = shared.scrollRef.current;
-    const toggled = unitChanges();
+    const changes = unitChanges();
     if (!enabled || !scroller) {
-      toggled.forEach((id) => shared.cache.delete(id));
+      changes.toggled.concat(changes.regrouped).forEach((id) => shared.cache.delete(id));
       return;
     }
     const rows = mountedRows(scroller);
@@ -198,6 +205,6 @@ export function useMeasureAfterCommit<R>({ enabled, observer, expandedIds, group
     recordCommit(live, { ...commit, rows });
     applyPending(live, scroller);
     observeRows(observer.current, scroller, rows);
-    applyMeasurements(shared, { elements: rows, toggled });
+    applyMeasurements(shared, { elements: rows, ...changes });
   });
 }
