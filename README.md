@@ -312,9 +312,11 @@ const columns: Column<Sale>[] = [
 ];
 ```
 
-- **Equality** is the column's sort equality on its `value`, so `'a1'`/`'a01'`, `'Café'`/`'cafe'`
-  and `1`/`'1'` merge. Give the column a `value` to tighten it. Blank values (empty text, `null`, `NaN`, an invalid
-  date) never merge, nor do objects, arrays or React elements.
+- **Equality** is the column's sort equality on its `value`, so `'a1'`/`'a01'`,
+  `'Café'`/`'cafe'` and `1`/`'1'` merge. Give the column a `value` to tighten it. A bigint
+  merges only with an identical bigint, so `1n` and `'1'` never merge though they sort as
+  equal. Blank values (empty text, `null`, `NaN`, an invalid date) never merge, nor do
+  objects, arrays or React elements.
 - **A run breaks** (the next row starts a new cell) at each page's first row, at a group
   heading, after an open detail row, on an unequal value, and wherever a `mergeRows` column
   further left breaks (merges nest left to right).
@@ -933,9 +935,10 @@ carry a time of day), everything else becomes its display text, never a React no
 - A data row and its open detail row (`renderDetail`) are measured as one unit.
 
 **Keep these props stable** (module-level constants, `useMemo` or `useCallback`):
-`columns`, `rows`, `getRowId`, `rowClassName`, `rowProps`, `rowTone`, `renderDetail`, `groupBy`, `renderGroupHeader`. Rows are memoized on their
-identity: a new `columns` array or callback re-renders every row, and a new `rows` array or
-`getRowId` re-filters, re-sorts and re-derives the whole list on every parent render.
+`columns`, `rows`, `getRowId`, `rowClassName`, `rowProps`, `rowTone`, `renderDetail`,
+`groupBy`, `renderGroupHeader`. Rows are memoized on their identity: a new `columns` array
+or callback re-renders every row, and a new `rows` array or `getRowId` re-filters, re-sorts
+and re-derives the whole list on every parent render.
 Stable is not mutable: edit rows by passing a new `rows` array, never in place (see `rows`
 under [Data](#data)).
 
