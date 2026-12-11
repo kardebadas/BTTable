@@ -147,8 +147,11 @@ type RowProps<R> = RowCallbacks<R> &
     lifecycle?: RowLifecycle<R>;
     /** This row's `rowSpan` plan of the `mergeRows` columns; undefined: no merging. */
     mergeSpans?: string;
-    /** Entries in the body: a merged cell whose run reaches the last one gets `btt-cell--merged-last`. */
-    rowCount?: number;
+    /**
+     * The entry count while the last entry's detail row is closed, else -1: a merged cell whose run
+     * reaches the body's last line gets `btt-cell--merged-last`.
+     */
+    lastLine?: number;
   };
 
 function rowClasses<R>({ entry, position, rowClassName, rowTone }: RowProps<R>, extra: string | undefined): string {
@@ -169,7 +172,7 @@ function DataRow<R>(props: RowProps<R> & { detailId: string }) {
       )}
       {selectable && <SelectCell id={entry.id} selected={select.selected} onToggle={select.onToggleRow} label={select.selectRowLabel} />}
       {rowCells(columns, entry, props.mergeSpans).map(({ column, colSpan, rowSpan }) => (
-        <Cell key={column.key} column={column} entry={entry} colSpan={colSpan} rowSpan={rowSpan} mergedLast={rowSpan > 1 && position + rowSpan === props.rowCount} />
+        <Cell key={column.key} column={column} entry={entry} colSpan={colSpan} rowSpan={rowSpan} mergedLast={rowSpan > 1 && position + rowSpan === props.lastLine} />
       ))}
     </tr>
   );
@@ -302,6 +305,12 @@ function EmptyBody({ loading, colSpan, skeletonRows, emptyMessage, className }: 
   );
 }
 
+/** The entry count, or -1 while the last entry's detail row is open (it is then the last line). */
+function lastLineOf<R>(entries: readonly RowEntry<R>[], expansion: RowExpansion<R> | undefined): number {
+  const last = entries[entries.length - 1];
+  return expansion?.isExpanded(last.id) ? -1 : entries.length;
+}
+
 /** Stands in for unmounted rows: one cell spanning every column, no widths, hidden from assistive technology. */
 function Spacer({ height, colSpan }: { height: number; colSpan: number }) {
   if (height <= 0) return null;
@@ -327,6 +336,7 @@ export function TableBody<R>(props: TableBodyProps<R>) {
     return <EmptyBody loading={loading} colSpan={colSpan} skeletonRows={skeletonRows} emptyMessage={emptyMessage} className={className} />;
   }
   const { start = 0, end = entries.length, padTop = 0, padBottom = 0 } = range ?? {};
+  const lastLine = lastLineOf(entries, expansion);
   return (
     <tbody className={className}>
       <Spacer height={padTop} colSpan={colSpan} />
@@ -345,7 +355,7 @@ export function TableBody<R>(props: TableBodyProps<R>) {
           {...detailProps(expansion, entry.id)}
           {...groupProps(grouping, start + offset)}
           mergeSpans={plan?.[start + offset]}
-          rowCount={entries.length}
+          lastLine={lastLine}
           {...callbacks}
         />
       ))}

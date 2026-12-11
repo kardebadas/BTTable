@@ -78,6 +78,13 @@ describe('mergeRows', () => {
     expect(merged[1].tagName).toBe('TH');
   });
 
+  it('keeps the merged cell border above an open last detail row', () => {
+    const rows = [...ROWS, { id: 5, region: 'south', city: 'c', name: 'five' }];
+    const { container } = render(<BTTable<Item> rows={rows} columns={[REGION, NAME]} renderDetail={() => 'more'} defaultExpandedIds={[5]} />);
+    expect(container.querySelectorAll('.btt-cell--merged')).toHaveLength(2);
+    expect(container.querySelector('.btt-cell--merged-last')).toBeNull();
+  });
+
   it('nests a second merged column inside the runs of the first', () => {
     const city: Column<Item> = { key: 'city', header: 'City', mergeRows: true };
     const { container } = render(<BTTable<Item> rows={ROWS} columns={[REGION, city, NAME]} />);
