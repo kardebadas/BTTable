@@ -53,12 +53,31 @@ function cellClass<R>(column: Column<R>, row: R): string | undefined {
   return column.cellClassName;
 }
 
-/** One body cell: content, classes and the column's cell handlers. */
-export function Cell<R>({ column, entry }: { column: Column<R>; entry: RowEntry<R> }) {
+/** Props of `Cell`: spans of 1 (the default) are left off the element. */
+type CellProps<R> = { column: Column<R>; entry: RowEntry<R>; colSpan?: number; rowSpan?: number };
+
+/** A span attribute value: omitted when 1. */
+function span(value: number | undefined): number | undefined {
+  return value === 1 ? undefined : value;
+}
+
+/**
+ * One body cell: content, classes and the column's cell handlers. A `rowHeader` column renders
+ * `<th scope="row">`; a merged cell (`rowSpan` above 1) gets `btt-cell--merged`.
+ */
+export function Cell<R>({ column, entry, colSpan, rowSpan = 1 }: CellProps<R>) {
   const ctx: CellContext<R> = { row: entry.row, value: getColumnValue(column, entry.row), rowIndex: entry.index, rowId: entry.id, column };
+  const Tag = column.rowHeader ? 'th' : 'td';
+  const className = cx(
+    'btt-cell',
+    alignClass(column.align),
+    rowSpan > 1 && 'btt-cell--merged',
+    column.rowHeader && 'btt-cell--row-header',
+    cellClass(column, entry.row),
+  );
   return (
-    <td className={cx('btt-cell', alignClass(column.align), cellClass(column, entry.row))} {...cellHandlers(ctx)}>
+    <Tag scope={column.rowHeader ? 'row' : undefined} className={className} colSpan={span(colSpan)} rowSpan={span(rowSpan)} {...cellHandlers(ctx)}>
       {cellContent(ctx)}
-    </td>
+    </Tag>
   );
 }

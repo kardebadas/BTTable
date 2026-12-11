@@ -9,7 +9,7 @@ import { TableHead } from './components/TableHead';
 import { buildExportData } from './core/export';
 import { hasBands } from './core/headerGroups';
 import { getCounter } from './core/pagination';
-import type { FetchRows, Query, SortState } from './core/types';
+import type { Column, FetchRows, Query, SortState } from './core/types';
 import { ownRowId } from './core/values';
 import { shouldVirtualize } from './core/virtual';
 import { indexOfId, type RowEntry, type RowId, type RowSource } from './hooks/rowModel';
@@ -173,6 +173,11 @@ function tableParts<R>(props: ViewProps<R>, range: ReturnType<typeof useVirtualR
   return { head, body, headerRows };
 }
 
+/** Whether the body merges `mergeRows` cells: never while virtualized, else when a shown column asks. */
+function mergesRows<R>(columns: readonly Column<R>[], virtualized: boolean): boolean {
+  return !virtualized && columns.some((column) => column.mergeRows === true);
+}
+
 /** The scroll container and the table: fixed layout, sticky header (unless hidden), rows virtualized when on. */
 function TableScroll<R>(props: ViewProps<R>) {
   const { columns, entries, selectable = false, loading = false, showTableHeader = true } = props;
@@ -197,7 +202,7 @@ function TableScroll<R>(props: ViewProps<R>) {
         <ColGroup columns={columns} selectable={selectable} expandable={expandable} headerGroups={props.headerGroups} />
         {showTableHeader && <TableHead {...head} />}
         <ErrorBoundary fallback={bodyFallback(props, expandable)} onError={props.onError} resetKey={entries}>
-          <TableBody {...body} className={props.tbodyClassName} rowClassName={props.rowClassName} rowProps={props.rowProps} rowTone={props.rowTone} lifecycle={lifecycle} grouping={grouping} />
+          <TableBody {...body} className={props.tbodyClassName} rowClassName={props.rowClassName} rowProps={props.rowProps} rowTone={props.rowTone} lifecycle={lifecycle} grouping={grouping} mergeRows={mergesRows(columns, enabled)} />
         </ErrorBoundary>
         <TableFooter cells={props.footer} leading={leadingCount({ selectable, expandable })} rowIndex={bodyRows + headerRows + 1} className={props.tfootClassName} />
       </table>

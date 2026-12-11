@@ -316,3 +316,14 @@ td.btt-error {
   background-color: var(--btt-surface);
   border-top: 2px solid var(--btt-border-strong);
 }
+
+/* Merged row cells (`mergeRows`) and row header cells (`rowHeader`). */
+:where(.btt-cell--merged) {
+  vertical-align: top;
+  background-color: var(--btt-bg);
+}
+
+:where(.btt-cell--row-header) {
+  font-weight: 600;
+  text-align: left;
+}

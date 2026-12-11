@@ -1,4 +1,5 @@
-import { type HTMLAttributes, memo, type ReactNode, useRef } from 'react';
+import { type HTMLAttributes, memo, type ReactNode, useMemo, useRef } from 'react';
+import { mergeSpans as planMergeSpans, rowCells } from '../core/cellPlan';
 import type { Column, GroupHeaderContext } from '../core/types';
 import type { VirtualWindow } from '../core/virtual';
 import type { RowEntry, RowId } from '../hooks/rowModel';
@@ -144,6 +145,8 @@ type RowProps<R> = RowCallbacks<R> &
     selectRowLabel?: string;
     /** Stable: where the row registers its `<tr>` and reports its mount. */
     lifecycle?: RowLifecycle<R>;
+    /** This row's `rowSpan` plan of the `mergeRows` columns; undefined: no merging. */
+    mergeSpans?: string;
   };
 
 function rowClasses<R>({ entry, position, rowClassName, rowTone }: RowProps<R>, extra: string | undefined): string {
@@ -163,8 +166,8 @@ function DataRow<R>(props: RowProps<R> & { detailId: string }) {
         <ExpandCell id={entry.id} expanded={props.expanded} onToggle={props.onToggleExpand} label={props.expandLabel} detailId={props.detailId} />
       )}
       {selectable && <SelectCell id={entry.id} selected={select.selected} onToggle={select.onToggleRow} label={select.selectRowLabel} />}
-      {columns.map((column) => (
-        <Cell key={column.key} column={column} entry={entry} />
+      {rowCells(columns, entry, props.mergeSpans).map(({ column, colSpan, rowSpan }) => (
+        <Cell key={column.key} column={column} entry={entry} colSpan={colSpan} rowSpan={rowSpan} />
       ))}
     </tr>
   );
@@ -225,7 +228,25 @@ export type TableBodyProps<R> = RowCallbacks<R> & {
   expandable?: boolean;
   /** Group heading rows: where they sit, their content and their extra class. */
   grouping?: BodyGrouping<R>;
+  /** Merge equal values of the `mergeRows` columns into one cell. Only when not virtualized. */
+  mergeRows?: boolean;
 };
+
+type MergePlanInput<R> = Pick<TableBodyProps<R>, 'entries' | 'columns' | 'grouping' | 'expansion' | 'mergeRows'>;
+
+/**
+ * The `rowSpan` plan of each entry; undefined unless `mergeRows`. Runs break where a group
+ * starts and after a row whose detail row is open.
+ */
+function useMergePlan<R>({ entries, columns, grouping, expansion, mergeRows }: MergePlanInput<R>): string[] | undefined {
+  const starts = grouping?.layout.starts;
+  const isExpanded = expansion?.isExpanded;
+  return useMemo(() => {
+    if (!mergeRows) return undefined;
+    const breakBefore = (p: number) => Boolean(starts?.has(p) || isExpanded?.(entries[p - 1].id));
+    return planMergeSpans(entries, columns, breakBefore);
+  }, [mergeRows, entries, columns, starts, isExpanded]);
+}
 
 /** The group heading props of the row at `position`; a context only where a group starts. */
 function groupProps<R>(grouping: TableBodyProps<R>['grouping'], position: number): RowGroupProps<R> {
@@ -297,7 +318,8 @@ function Spacer({ height, colSpan }: { height: number; colSpan: number }) {
  * `skeletonRows` placeholder rows instead of the empty message.
  */
 export function TableBody<R>(props: TableBodyProps<R>) {
-  const { entries, columns, selectable, loading, emptyMessage, range, selection, headerRows = 1, className, skeletonRows = 0, expansion, expandable = expansion !== undefined, grouping, ...callbacks } = props;
+  const { entries, columns, selectable, loading, emptyMessage, range, selection, headerRows = 1, className, skeletonRows = 0, expansion, expandable = expansion !== undefined, grouping, mergeRows, ...callbacks } = props;
+  const plan = useMergePlan({ entries, columns, grouping, expansion, mergeRows });
   const colSpan = columns.length + leadingCount({ selectable, expandable });
   if (entries.length === 0) {
     return <EmptyBody loading={loading} colSpan={colSpan} skeletonRows={skeletonRows} emptyMessage={emptyMessage} className={className} />;
@@ -320,6 +342,7 @@ export function TableBody<R>(props: TableBodyProps<R>) {
           selectRowLabel={selection?.label}
           {...detailProps(expansion, entry.id)}
           {...groupProps(grouping, start + offset)}
+          mergeSpans={plan?.[start + offset]}
           {...callbacks}
         />
       ))}
