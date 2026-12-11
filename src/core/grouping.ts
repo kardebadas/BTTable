@@ -1,4 +1,5 @@
 import type { RowEntry } from '../hooks/rowModel';
+import type { GroupHeaderContext } from './types';
 
 /** Group key of a row; `1` and `'1'` name the same group. */
 export type GroupKeyFn<R> = (row: R) => string | number;
@@ -8,7 +9,7 @@ export type GroupLayout<R> = {
   starts: ReadonlySet<number>;
   headingsUpTo: Int32Array;
   headings: number;
-  heading: (position: number) => { groupKey: string | number; rows: readonly R[] };
+  heading: (position: number) => GroupHeaderContext<R>;
 };
 
 /** Shared empty group, so a key missing from the scope still yields one stable array. */
@@ -63,7 +64,7 @@ export function groupLayout<R>(displayed: readonly RowEntry<R>[], scope: readonl
     headingsUpTo[position] = count;
   }
   const rowsByKey = bucketByKey(scope, groupBy, (entry) => entry.row);
-  const cache = new Map<number, { groupKey: string | number; rows: readonly R[] }>();
+  const cache = new Map<number, GroupHeaderContext<R>>();
   const heading = (position: number) => {
     const cached = cache.get(position);
     if (cached) return cached;

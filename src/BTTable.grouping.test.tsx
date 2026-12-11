@@ -111,6 +111,14 @@ describe('group heading rows: client mode', () => {
     expect(container.querySelector('table')?.getAttribute('aria-rowcount')).toBe('9');
   });
 
+  it('never passes headings to the row callbacks', () => {
+    const rowClassName = vi.fn(() => 'spy-class');
+    const { container } = renderPets({ rowClassName });
+    expect(new Set(rowClassName.mock.calls.map((call) => (call as unknown[])[0]))).toEqual(new Set(PETS));
+    expect(container.querySelectorAll('tr.btt-group-row.spy-class')).toHaveLength(0);
+    expect(container.querySelectorAll('tr.btt-row.spy-class')).toHaveLength(4);
+  });
+
   it('never gives headings the row or stripe classes, and stripes rows by data position', () => {
     const { container } = renderPets();
     const heading = container.querySelector('tbody tr.btt-group-row') as HTMLElement;
@@ -140,6 +148,9 @@ describe('group heading rows: paged modes', () => {
       <BTTable<Pet> mode="manual" rows={PAGE} totalRows={10} onQueryChange={() => {}} columns={PET_COLUMNS} groupBy={byKind} renderGroupHeader={label} />,
     );
     expect(bodyLines(container)).toEqual(expected);
+    const indices = [...container.querySelectorAll('tr')].map((tr) => Number(tr.getAttribute('aria-rowindex')));
+    expect(indices).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(container.querySelector('table')?.getAttribute('aria-rowcount')).toBe('8');
   });
 
   it('shows no headings without renderGroupHeader', () => {
