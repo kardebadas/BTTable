@@ -266,7 +266,7 @@ only from `columns`.
 ### Group headings
 
 `groupBy` gives each row a group key and `renderGroupHeader` the content of the full-width
-heading row that opens each group. Grouping is on only when both are given; `groupBy` alone
+heading row that opens each group. Grouping is on only when both are given; either one alone
 shows no headings (with a development warning). Keys compare as text, so `1` and `'1'` are
 one group. Keep both functions stable (module level or `useCallback`).
 
@@ -994,7 +994,7 @@ It works with React 18 and 19.
 | --- | --- |
 | `scrollToRow(id, { align? })` | Scrolls the row into view below the sticky header; `align` is `'start'` (default), `'center'`, `'end'` or `'nearest'`. A virtualized row that is not mounted yet is mounted first. In client mode a row on another page moves the table to that page (reported through `onPageChange`). Returns `false` when the row is not displayed: filtered out, unknown, or in server and manual mode not on the current page (the table cannot know which page holds it: change `page` yourself, then call it again once that page has loaded). When the row had to be mounted or paged to, the scroll lands after the next render. With a controlled `page`, apply the new page in `onPageChange` itself (set state there, in the same update): a page applied later finds the request already dropped, and the call does nothing. With `maxHeight: 'none'` it calls the row's `scrollIntoView`. |
 | `getRowElement(id)` | The row's `<tr>`, or `null` when it is not mounted (another page, or outside the virtual window). |
-| `getCellElement(id, columnKey)` | The row's `<td>` for that column, or `null`. |
+| `getCellElement(id, columnKey)` | The row's cell for that column (the merged or spanning cell covering it, when it has none), or `null`. |
 | `focusCell(id, columnKey)` | `scrollToRow(id, { align: 'nearest' })`, then focuses the cell's first focusable element (link, button, input…), else the cell itself (given `tabIndex=-1`). `false` like `scrollToRow`, or for an unknown column. |
 | `clearSelection()` | Unselects every row, reported through `onSelectionChange`. |
 | `resetView()` | What a new `resetKey` does: search and filters back to their defaults, page 1, scroll to the top; server and manual mode send the query again. Sort and page size stay. |

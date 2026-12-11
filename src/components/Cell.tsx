@@ -64,7 +64,8 @@ function span(value: number | undefined): number | undefined {
 /**
  * One body cell: content, classes and the column's cell handlers. A `rowHeader` column renders
  * `<th scope="row">`; a merged cell (`rowSpan` above 1) gets `btt-cell--merged`, and
- * `btt-cell--merged-last` when its run reaches the last row (`mergedLast`).
+ * `btt-cell--merged-last` when its run reaches the last row (`mergedLast`). `data-column-key`
+ * lets the table handle find the cell of a column.
  */
 export function Cell<R>({ column, entry, colSpan, rowSpan = 1, mergedLast = false }: CellProps<R>) {
   const ctx: CellContext<R> = { row: entry.row, value: getColumnValue(column, entry.row), rowIndex: entry.index, rowId: entry.id, column };
@@ -78,7 +79,10 @@ export function Cell<R>({ column, entry, colSpan, rowSpan = 1, mergedLast = fals
     cellClass(column, entry.row),
   );
   return (
-    <Tag scope={column.rowHeader ? 'row' : undefined} className={className} colSpan={span(colSpan)} rowSpan={span(rowSpan)} {...cellHandlers(ctx)}>
+    <Tag
+      data-column-key={column.key}
+      scope={column.rowHeader ? 'row' : undefined}
+      className={className} colSpan={span(colSpan)} rowSpan={span(rowSpan)} {...cellHandlers(ctx)}>
       {cellContent(ctx)}
     </Tag>
   );

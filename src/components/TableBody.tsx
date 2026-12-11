@@ -336,6 +336,7 @@ export function TableBody<R>(props: TableBodyProps<R>) {
     return <EmptyBody loading={loading} colSpan={colSpan} skeletonRows={skeletonRows} emptyMessage={emptyMessage} className={className} />;
   }
   const { start = 0, end = entries.length, padTop = 0, padBottom = 0 } = range ?? {};
+  /** Only merged cells read it: without a plan it would re-render every row on each last-row toggle. */
   const lastLine = lastLineOf(entries, expansion);
   return (
     <tbody className={className}>
@@ -355,7 +356,7 @@ export function TableBody<R>(props: TableBodyProps<R>) {
           {...detailProps(expansion, entry.id)}
           {...groupProps(grouping, start + offset)}
           mergeSpans={plan?.[start + offset]}
-          lastLine={lastLine}
+          lastLine={plan ? lastLine : undefined}
           {...callbacks}
         />
       ))}

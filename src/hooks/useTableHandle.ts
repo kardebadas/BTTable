@@ -1,5 +1,4 @@
 import { type Ref, type RefObject, useImperativeHandle, useRef } from 'react';
-import { leadingCount } from '../components/ColGroup';
 import type { Column } from '../core/types';
 import type { Offsets } from '../core/heightTree';
 import { indexOfId, type RowEntry, type RowId } from './rowModel';
@@ -25,7 +24,10 @@ export type BTTableHandle = {
   scrollToRow: (id: RowId, options?: { align?: RowAlign }) => boolean;
   /** The row's `<tr>`, or null when it is not mounted. */
   getRowElement: (id: RowId) => HTMLTableRowElement | null;
-  /** The row's `<td>` of the column, or null when the row is not mounted or the key is unknown. */
+  /**
+   * The row's cell of the column (a merged or spanning cell covering it, when it has none), or
+   * null when the row is not mounted or the key is unknown.
+   */
   getCellElement: (id: RowId, columnKey: string) => HTMLTableCellElement | null;
   /**
    * Brings the row into view (`align: 'nearest'`), then focuses the cell's first focusable
@@ -48,9 +50,6 @@ export type HandleInput<R> = {
   /** Identity of the view on screen (page, sort, search, filters, resets). */
   viewKey: string;
   columns: readonly Column<R>[];
-  selectable: boolean;
-  /** Whether the leading detail toggle column is shown. */
-  expandable?: boolean;
   elements: ReadonlyMap<RowId, HTMLTableRowElement>;
   virtual: { enabled: boolean; offsets: Offsets; jumpTo: (top: number) => void };
   page: number;
@@ -91,11 +90,40 @@ function alignDelta(scroller: HTMLElement, row: HTMLElement, align: RowAlign): n
   return rect.bottom > bottom ? rect.bottom - bottom : 0;
 }
 
-/** The `<td>` of `columnKey` in a mounted row, after the detail toggle and selection cells. */
+/** The cell a row renders for `columnKey` (`data-column-key`), or null when the row has none. */
+function keyedCell(row: HTMLTableRowElement, columnKey: string): HTMLTableCellElement | null {
+  return Array.from(row.cells).find((cell) => cell.dataset.columnKey === columnKey) ?? null;
+}
+
+/** The data row before `row`, skipping heading and detail rows. */
+function previousDataRow(row: Element): HTMLTableRowElement | null {
+  let previous = row.previousElementSibling;
+  while (previous && !previous.classList.contains('btt-row')) previous = previous.previousElementSibling;
+  return previous as HTMLTableRowElement | null;
+}
+
+/** The cell of a `mergeRows` column: in this row, else the merged cell of an earlier row of its run. */
+function mergedCell(row: HTMLTableRowElement, columnKey: string): HTMLTableCellElement | null {
+  for (let current: HTMLTableRowElement | null = row; current; current = previousDataRow(current)) {
+    const cell = keyedCell(current, columnKey);
+    if (cell) return cell;
+  }
+  return null;
+}
+
+/**
+ * The cell showing a column in a mounted row: its own cell, else the cell covering it, the merged
+ * cell above for a `mergeRows` column, the spanning cell to its left for a column under a `colSpan`.
+ */
 function cellOf<R>(input: HandleInput<R>, row: HTMLTableRowElement, columnKey: string): HTMLTableCellElement | null {
   const index = input.columns.findIndex((column) => column.key === columnKey);
   if (index < 0) return null;
-  return row.cells[index + leadingCount(input)] ?? null;
+  if (input.columns[index].mergeRows) return mergedCell(row, columnKey);
+  for (let i = index; i >= 0; i--) {
+    const cell = keyedCell(row, input.columns[i].key);
+    if (cell) return cell;
+  }
+  return null;
 }
 
 const FOCUSABLE = [
@@ -115,15 +143,31 @@ function focusCellElement(cell: HTMLTableCellElement | null): void {
   cell.focus();
 }
 
-/** The element the page scrolls into view: the group heading the row opens for 'start', else the row. */
-function pageTarget(row: HTMLElement, align: RowAlign): Element {
-  return (align === 'start' && groupRowOf(row)) || row;
+/** An element's height, 0 for none. */
+function heightOf(element: Element | null): number {
+  return element?.getBoundingClientRect().height ?? 0;
+}
+
+/**
+ * Scrolls the page so the row's unit (the group heading it opens, the row, its open detail row)
+ * sits at `align`: scroll margins widen the row's box to the unit for `scrollIntoView`, then are
+ * restored. 'start' with a heading scrolls the heading itself, the unit's top.
+ */
+function scrollPageTo(row: HTMLElement, align: RowAlign): void {
+  const heading = groupRowOf(row);
+  if (align === 'start' && heading) return heading.scrollIntoView?.({ block: align });
+  const { scrollMarginTop, scrollMarginBottom } = row.style;
+  row.style.scrollMarginTop = `${heightOf(heading)}px`;
+  row.style.scrollMarginBottom = `${heightOf(detailRowOf(row))}px`;
+  row.scrollIntoView?.({ block: align });
+  row.style.scrollMarginTop = scrollMarginTop;
+  row.style.scrollMarginBottom = scrollMarginBottom;
 }
 
 /** Scrolls the mounted row to its alignment, then focuses the requested cell. */
 function reveal<R>(input: HandleInput<R>, row: HTMLTableRowElement, request: ScrollRequest): void {
   const scroller = input.scrollRef.current;
-  if (input.pageScroll) pageTarget(row, request.align).scrollIntoView?.({ block: request.align });
+  if (input.pageScroll) scrollPageTo(row, request.align);
   else if (scroller) scroller.scrollTop += alignDelta(scroller, row, request.align);
   if (request.focusKey !== undefined) focusCellElement(cellOf(input, row, request.focusKey));
 }

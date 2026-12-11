@@ -1,7 +1,10 @@
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BTTable } from './BTTable';
+import type { BTTableProps } from './BTTableProps';
 import type { Column } from './core/types';
+import type { BTTableHandle } from './hooks/useTableHandle';
 
 type Item = { id: number; region: string; city: string; name: string };
 const ROWS: Item[] = [
@@ -152,5 +155,56 @@ describe('colSpan', () => {
     const { container } = render(<BTTable<Item> rows={ROWS} columns={[wide, NAME]} virtualize maxHeight={300} />);
     expect(container.querySelector('.btt-scroll')?.getAttribute('style')).toContain('overflow-anchor: none');
     expect(layout(container)[1]).toEqual(['a:1:2']);
+  });
+});
+
+describe('focusCell and getCellElement by column key', () => {
+  const CITY: Column<Item> = { key: 'city', header: 'City' };
+
+  /** Renders with a handle; `focused(id, key)` focuses the cell and returns the focused element's text. */
+  function setup(props: Partial<BTTableProps<Item>>) {
+    const ref = createRef<BTTableHandle>();
+    render(<BTTable<Item> ref={ref} rows={ROWS} columns={[REGION, NAME, CITY]} {...(props as object)} />);
+    const handle = () => ref.current as BTTableHandle;
+    const focused = (id: number, key: string) => {
+      act(() => {
+        expect(handle().focusCell(id, key)).toBe(true);
+      });
+      return document.activeElement?.textContent;
+    };
+    return { handle, focused };
+  }
+
+  it('finds the cells after a merged one, and the merged cell for a covered row', () => {
+    const { handle, focused } = setup({});
+    expect(focused(2, 'name')).toBe('two');
+    expect(focused(2, 'city')).toBe('a');
+    expect(focused(3, 'region')).toBe('north');
+    expect(handle().getCellElement(2, 'region')).toBe(handle().getCellElement(1, 'region'));
+  });
+
+  it('finds the cells after a spanning one, and the spanning cell for a covered column', () => {
+    const region: Column<Item> = { key: 'region', header: 'Region', colSpan: () => 2 };
+    const { handle, focused } = setup({ columns: [region, NAME, CITY] });
+    expect(focused(1, 'city')).toBe('a');
+    expect(focused(1, 'name')).toBe('north');
+    expect(handle().getCellElement(1, 'name')?.colSpan).toBe(2);
+  });
+
+  it('keeps a plain table as it was, after the toggle and selection cells', () => {
+    const { handle, focused } = setup({ columns: [NAME, CITY], selectable: true, renderDetail: () => 'more' });
+    expect(focused(2, 'city')).toBe('a');
+    expect(handle().getCellElement(2, 'name')?.textContent).toBe('two');
+  });
+});
+
+describe('row memo with a detail row', () => {
+  it('does not re-render the other rows when the last row toggles and no column merges', () => {
+    const render1 = vi.fn(({ row }: { row: Item }) => row.name);
+    const name: Column<Item> = { ...NAME, render: render1 };
+    const { getAllByRole } = render(<BTTable<Item> rows={ROWS} columns={[name]} renderDetail={() => 'more'} />);
+    render1.mockClear();
+    fireEvent.click(getAllByRole('button', { name: 'Row details' })[3]);
+    expect(render1.mock.calls.map((call) => call[0].row.id)).toEqual([4]);
   });
 });

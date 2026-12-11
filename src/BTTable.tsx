@@ -98,7 +98,7 @@ function useTableVirtualization<R>(props: ViewProps<R>, grouping: BodyGrouping<R
 type ScrollParts<R> = ReturnType<typeof useTableVirtualization<R>> & { lifecycle: RowLifecycle<R> };
 
 /** The `ref` handle of the table, over the scroll area, the rows on screen and the controls. */
-function useScrollHandle<R>(props: ViewProps<R>, { scrollRef, enabled, virtual, maxHeight, lifecycle }: ScrollParts<R>, expandable: boolean): void {
+function useScrollHandle<R>(props: ViewProps<R>, { scrollRef, enabled, virtual, maxHeight, lifecycle }: ScrollParts<R>): void {
   const { controls } = props;
   const noop = () => {};
   useTableHandle(props.handleRef, {
@@ -107,8 +107,6 @@ function useScrollHandle<R>(props: ViewProps<R>, { scrollRef, enabled, virtual, 
     entries: props.entries,
     viewKey: props.viewKey,
     columns: props.columns,
-    selectable: Boolean(props.selectable),
-    expandable,
     elements: lifecycle.elements,
     virtual: { enabled, offsets: virtual.offsets, jumpTo: virtual.jumpTo },
     page: controls?.page ?? 1,
@@ -187,7 +185,7 @@ function TableScroll<R>(props: ViewProps<R>) {
   const { scrollRef, enabled, maxHeight } = scroll;
   const lifecycle = useRowLifecycle(props);
   const expandable = Boolean(props.renderDetail) && props.expandToggle !== false;
-  useScrollHandle(props, { ...scroll, lifecycle }, expandable);
+  useScrollHandle(props, { ...scroll, lifecycle });
   const { head, body, headerRows } = tableParts(props, scroll.virtual.range, useId(), expandable);
   const bodyRows = entries.length + headingCount(grouping);
   const footerRows = props.footer?.length ? 1 : 0;
@@ -222,6 +220,7 @@ function SelectionBar<R>({ controls, selectable, renderSelectionBar }: ViewProps
 function TableView<R>(props: ViewProps<R>) {
   const { controls } = props;
   useWarnOnce(Boolean(props.groupBy) && !props.renderGroupHeader, 'BTTable: groupBy needs renderGroupHeader; no group headings are shown.');
+  useWarnOnce(Boolean(props.renderGroupHeader) && !props.groupBy, 'BTTable: renderGroupHeader needs groupBy; no group headings are shown.');
   const loading = props.loading ?? false;
   return (
     <>

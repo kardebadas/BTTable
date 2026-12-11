@@ -128,6 +128,22 @@ describe('virtualized group headings', () => {
     expect(into.mock.contexts[0]).toBe(target === 'heading' ? row.previousElementSibling : row);
   });
 
+  it.each(['end', 'center', 'nearest'] as const)('scrollToRow, page scroll, align %s widens the row to its heading and open detail row', (align) => {
+    geometry.detailHeight = 50;
+    try {
+      const { container, handle } = setup({ rows: ROWS_1000.slice(0, 30), maxHeight: 'none', renderDetail: () => 'more', defaultExpandedIds: [10] });
+      const row = rowElement(container, 10);
+      const margins: string[] = [];
+      row.scrollIntoView = vi.fn(() => margins.push(row.style.scrollMarginTop, row.style.scrollMarginBottom));
+      handle().scrollToRow(10, { align });
+      expect(row.scrollIntoView).toHaveBeenCalledWith({ block: align });
+      expect(margins).toEqual(['30px', '50px']);
+      expect([row.style.scrollMarginTop, row.style.scrollMarginBottom]).toEqual(['', '']);
+    } finally {
+      geometry.detailHeight = 0;
+    }
+  });
+
   it('scrollToRow with virtualization off aligns the heading with the top', () => {
     const { container, handle } = setup({ virtualize: false });
     const row = rowElement(container, 10);

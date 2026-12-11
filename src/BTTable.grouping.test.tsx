@@ -20,6 +20,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('renderGroupHeader without groupBy', () => {
+  it('warns once and shows no headings', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const message = 'BTTable: renderGroupHeader needs groupBy; no group headings are shown.';
+    const element = <BTTable<Item> rows={ROWS} columns={COLUMNS} renderGroupHeader={({ groupKey }) => groupKey} />;
+    const { rerender, container } = render(element);
+    rerender(element);
+    expect(warn.mock.calls.filter((call) => call[0] === message)).toHaveLength(1);
+    expect(container.querySelector('.btt-group-row')).toBeNull();
+  });
+});
+
 describe('groupBy without renderGroupHeader', () => {
   it.each([
     ['client', { rows: ROWS }],
