@@ -131,17 +131,30 @@ describe('virtualized group headings', () => {
   it.each(['end', 'center', 'nearest'] as const)('scrollToRow, page scroll, align %s widens the row to its heading and open detail row', (align) => {
     geometry.detailHeight = 50;
     try {
-      const { container, handle } = setup({ rows: ROWS_1000.slice(0, 30), maxHeight: 'none', renderDetail: () => 'more', defaultExpandedIds: [10] });
+      const marginRow = (row: Row) => ({ ...rowProps(row), style: { scrollMarginTop: '64px' } });
+      const props = { rows: ROWS_1000.slice(0, 30), maxHeight: 'none', renderDetail: () => 'more', defaultExpandedIds: [10], rowProps: marginRow } as const;
+      const { container, handle } = setup(props);
       const row = rowElement(container, 10);
       const margins: string[] = [];
       row.scrollIntoView = vi.fn(() => margins.push(row.style.scrollMarginTop, row.style.scrollMarginBottom));
       handle().scrollToRow(10, { align });
       expect(row.scrollIntoView).toHaveBeenCalledWith({ block: align });
-      expect(margins).toEqual(['30px', '50px']);
-      expect([row.style.scrollMarginTop, row.style.scrollMarginBottom]).toEqual(['', '']);
+      expect(margins).toEqual(['calc(94px)', 'calc(50px)']);
+      expect([row.style.scrollMarginTop, row.style.scrollMarginBottom]).toEqual(['64px', '']);
     } finally {
       geometry.detailHeight = 0;
     }
+  });
+
+  it('scrollToRow, page scroll, keeps the row scroll margin of a plain row', () => {
+    const plainRow = (row: Row) => ({ ...rowProps(row), style: { scrollMarginTop: '64px' } });
+    const { container, handle } = setup({ rows: ROWS_1000.slice(0, 30), maxHeight: 'none', groupBy: undefined, renderGroupHeader: undefined, rowProps: plainRow });
+    const row = rowElement(container, 10);
+    const margins: string[] = [];
+    row.scrollIntoView = vi.fn(() => margins.push(row.style.scrollMarginTop, row.style.scrollMarginBottom));
+    handle().scrollToRow(10, { align: 'end' });
+    expect(margins).toEqual(['64px', '']);
+    expect(row.style.scrollMarginTop).toBe('64px');
   });
 
   it('scrollToRow with virtualization off aligns the heading with the top', () => {

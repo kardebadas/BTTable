@@ -148,17 +148,26 @@ function heightOf(element: Element | null): number {
   return element?.getBoundingClientRect().height ?? 0;
 }
 
+/** A computed scroll margin widened by `extra` px; an unset margin counts as 0. */
+function widened(computed: string, extra: number): string {
+  return `calc(${computed || '0px'} + ${extra}px)`;
+}
+
 /**
  * Scrolls the page so the row's unit (the group heading it opens, the row, its open detail row)
- * sits at `align`: scroll margins widen the row's box to the unit for `scrollIntoView`, then are
- * restored. 'start' with a heading scrolls the heading itself, the unit's top.
+ * sits at `align`: the row's scroll margins are widened by the heading and detail heights for
+ * `scrollIntoView`, then restored. A row without either keeps its margins untouched. 'start'
+ * with a heading scrolls the heading itself, the unit's top.
  */
 function scrollPageTo(row: HTMLElement, align: RowAlign): void {
   const heading = groupRowOf(row);
   if (align === 'start' && heading) return heading.scrollIntoView?.({ block: align });
+  const detail = detailRowOf(row);
+  if (!heading && !detail) return row.scrollIntoView?.({ block: align });
   const { scrollMarginTop, scrollMarginBottom } = row.style;
-  row.style.scrollMarginTop = `${heightOf(heading)}px`;
-  row.style.scrollMarginBottom = `${heightOf(detailRowOf(row))}px`;
+  const computed = getComputedStyle(row);
+  row.style.scrollMarginTop = widened(computed.scrollMarginTop, heightOf(heading));
+  row.style.scrollMarginBottom = widened(computed.scrollMarginBottom, heightOf(detail));
   row.scrollIntoView?.({ block: align });
   row.style.scrollMarginTop = scrollMarginTop;
   row.style.scrollMarginBottom = scrollMarginBottom;
