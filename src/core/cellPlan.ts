@@ -75,11 +75,11 @@ function clampSpan<R>(columns: readonly Column<R>[], start: number, requested: n
 }
 
 /**
- * The cells one row renders, from its `mergeSpans` plan (`undefined`: every `rowSpan` 1).
+ * The cells one row renders, from its `mergeSpans` plan (`undefined` or `''`: every `rowSpan` 1).
  * Merge cells covered by a run above and columns covered by a `colSpan` are omitted.
  */
 export function rowCells<R>(columns: readonly Column<R>[], entry: RowEntry<R>, spans: string | undefined): PlannedCell<R>[] {
-  const rowSpans = spans === undefined ? [] : spans.split(',').map(Number);
+  const rowSpans = spans ? spans.split(',').map(Number) : [];
   const cells: PlannedCell<R>[] = [];
   let merged = 0;
   let i = 0;

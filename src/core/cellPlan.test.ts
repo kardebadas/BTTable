@@ -33,6 +33,7 @@ describe('sameMergeValue', () => {
     expect(sameMergeValue(5n, 5n)).toBe(true);
     expect(sameMergeValue(5n, -5n)).toBe(false);
     expect(sameMergeValue(5n, 5)).toBe(false);
+    expect(sameMergeValue(5n, '\uFF15')).toBe(false);
   });
 
   it('never merges blanks', () => {
@@ -150,6 +151,12 @@ describe('rowCells', () => {
   it('gives every merge cell rowSpan 1 without a plan', () => {
     const cols = columns(['m', 'a'], { mergeRows: true });
     expect(shape(rowCells(cols, entry, undefined))).toEqual([['m', 1, 1], ['a', 1, 1]]);
+  });
+
+  it('treats an empty plan as none', () => {
+    const cols = columns(['m', 'a']);
+    cols[0].mergeRows = true;
+    expect(shape(rowCells(cols, entry, ''))).toEqual([['m', 1, 1], ['a', 1, 1]]);
   });
 
   it('ignores colSpan on a mergeRows column', () => {
