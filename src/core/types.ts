@@ -111,6 +111,20 @@ export type Column<R> = {
   onCellChange?: CellHandler<R, FormEvent<HTMLTableCellElement>>;
   /** Blur event bubbling from an element inside a body cell of this column. */
   onCellBlur?: CellHandler<R, FocusEvent<HTMLTableCellElement>>;
+  /** Body cells of this column render as `<th scope="row">`, merged or not. */
+  rowHeader?: boolean;
+  /**
+   * Consecutive rows with an equal column value share one cell (`rowSpan`). Runs restart on
+   * each page, at group headings, after open detail rows and wherever a merged column further
+   * left breaks. Blank values never merge. Ignored while the table virtualizes.
+   */
+  mergeRows?: boolean;
+  /**
+   * How many columns this row's cell spans; `index` is the row's index in `rows`. Floored;
+   * below 2, non-finite or `undefined` means no span. Stops at the last column and before
+   * any `mergeRows` column. Ignored on a `mergeRows` column.
+   */
+  colSpan?: (row: R, index: number) => number | undefined;
 };
 
 /** Server-mode request built by the table for `fetchRows`. */
