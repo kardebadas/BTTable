@@ -147,6 +147,8 @@ type RowProps<R> = RowCallbacks<R> &
     lifecycle?: RowLifecycle<R>;
     /** This row's `rowSpan` plan of the `mergeRows` columns; undefined: no merging. */
     mergeSpans?: string;
+    /** Entries in the body: a merged cell whose run reaches the last one gets `btt-cell--merged-last`. */
+    rowCount?: number;
   };
 
 function rowClasses<R>({ entry, position, rowClassName, rowTone }: RowProps<R>, extra: string | undefined): string {
@@ -167,7 +169,7 @@ function DataRow<R>(props: RowProps<R> & { detailId: string }) {
       )}
       {selectable && <SelectCell id={entry.id} selected={select.selected} onToggle={select.onToggleRow} label={select.selectRowLabel} />}
       {rowCells(columns, entry, props.mergeSpans).map(({ column, colSpan, rowSpan }) => (
-        <Cell key={column.key} column={column} entry={entry} colSpan={colSpan} rowSpan={rowSpan} />
+        <Cell key={column.key} column={column} entry={entry} colSpan={colSpan} rowSpan={rowSpan} mergedLast={rowSpan > 1 && position + rowSpan === props.rowCount} />
       ))}
     </tr>
   );
@@ -343,6 +345,7 @@ export function TableBody<R>(props: TableBodyProps<R>) {
           {...detailProps(expansion, entry.id)}
           {...groupProps(grouping, start + offset)}
           mergeSpans={plan?.[start + offset]}
+          rowCount={entries.length}
           {...callbacks}
         />
       ))}

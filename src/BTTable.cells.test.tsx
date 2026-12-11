@@ -55,6 +55,29 @@ describe('mergeRows', () => {
     expect(layout(container)).toEqual([['north:1:1', 'one:1:1'], ['north:2:1', 'two:1:1'], ['three:1:1'], ['south:1:1', 'four:1:1']]);
   });
 
+  it('splits and rejoins a run when the detail row above is toggled', () => {
+    const { container, getAllByRole } = render(<BTTable<Item> rows={ROWS} columns={[REGION, NAME]} renderDetail={() => 'more'} />);
+    const regions = () => layout(container).map((row) => row[0]).filter((cell) => cell.startsWith('north'));
+    expect(regions()).toEqual(['north:3:1']);
+    fireEvent.click(getAllByRole('button', { name: 'Row details' })[0]);
+    expect(regions()).toEqual(['north:1:1', 'north:2:1']);
+    fireEvent.click(getAllByRole('button', { name: 'Row details' })[0]);
+    expect(regions()).toEqual(['north:3:1']);
+  });
+
+  it('marks only the merged run that reaches the last row as merged-last', () => {
+    const rows = [...ROWS, { id: 5, region: 'south', city: 'c', name: 'five' }];
+    const { container } = render(<BTTable<Item> rows={rows} columns={[{ ...REGION, rowHeader: true }, NAME]} />);
+    const merged = [...container.querySelectorAll('.btt-cell--merged')];
+    expect(merged.map((cell) => [cell.textContent, cell.classList.contains('btt-cell--merged-last')])).toEqual([
+      ['north', false],
+      ['south', true],
+    ]);
+    const lastRow = [...container.querySelectorAll('tbody tr.btt-row')].at(-1) as HTMLElement;
+    expect(lastRow.contains(merged[1])).toBe(false);
+    expect(merged[1].tagName).toBe('TH');
+  });
+
   it('nests a second merged column inside the runs of the first', () => {
     const city: Column<Item> = { key: 'city', header: 'City', mergeRows: true };
     const { container } = render(<BTTable<Item> rows={ROWS} columns={[REGION, city, NAME]} />);

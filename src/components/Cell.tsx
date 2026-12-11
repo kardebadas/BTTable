@@ -54,7 +54,7 @@ function cellClass<R>(column: Column<R>, row: R): string | undefined {
 }
 
 /** Props of `Cell`: spans of 1 (the default) are left off the element. */
-type CellProps<R> = { column: Column<R>; entry: RowEntry<R>; colSpan?: number; rowSpan?: number };
+type CellProps<R> = { column: Column<R>; entry: RowEntry<R>; colSpan?: number; rowSpan?: number; mergedLast?: boolean };
 
 /** A span attribute value: omitted when 1. */
 function span(value: number | undefined): number | undefined {
@@ -63,15 +63,17 @@ function span(value: number | undefined): number | undefined {
 
 /**
  * One body cell: content, classes and the column's cell handlers. A `rowHeader` column renders
- * `<th scope="row">`; a merged cell (`rowSpan` above 1) gets `btt-cell--merged`.
+ * `<th scope="row">`; a merged cell (`rowSpan` above 1) gets `btt-cell--merged`, and
+ * `btt-cell--merged-last` when its run reaches the last row (`mergedLast`).
  */
-export function Cell<R>({ column, entry, colSpan, rowSpan = 1 }: CellProps<R>) {
+export function Cell<R>({ column, entry, colSpan, rowSpan = 1, mergedLast = false }: CellProps<R>) {
   const ctx: CellContext<R> = { row: entry.row, value: getColumnValue(column, entry.row), rowIndex: entry.index, rowId: entry.id, column };
   const Tag = column.rowHeader ? 'th' : 'td';
   const className = cx(
     'btt-cell',
     alignClass(column.align),
     rowSpan > 1 && 'btt-cell--merged',
+    mergedLast && 'btt-cell--merged-last',
     column.rowHeader && 'btt-cell--row-header',
     cellClass(column, entry.row),
   );

@@ -147,7 +147,7 @@
 }
 
 /* Only the colour of the last line goes, so the row keeps its measured height. */
-:where(.btt-table tbody tr:last-child > td) {
+:where(.btt-table tbody tr:last-child > td, .btt-table tbody tr:last-child > .btt-cell, .btt-cell--merged-last) {
   border-bottom-color: transparent;
 }
 
